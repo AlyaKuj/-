@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Книжный магазин</title>
+
+    <link rel="stylesheet" href="vendor/swiper/swiper-bundle.min.css" />
+
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+
+    <!-- custom css file link  -->
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+<body>
+    
+<!-- header section starts  -->
+
+<header class="header">
+
+    <div class="header-1">
+
+        <a href="#" class="logo"> <i class="fas fa-book"></i> Книжная точка </a>
+
+        <form action="" class="search-form" id="search-form">
+            <input type="search" name="" placeholder="поиск по названию или автору..." id="search-box" autocomplete="off">
+            <label for="search-box" class="fas fa-search"></label>
+            <div class="search-results" id="search-results"></div>
+        </form>
+
+        <div class="icons">
+            <div id="search-btn" class="fas fa-search"></div>
+            <div id="wishlist-btn" class="fas fa-heart icon-btn">
+                <span id="wishlist-count" class="badge">0</span>
+            </div>
+            <div id="cart-btn" class="fas fa-shopping-cart icon-btn">
+                <span id="cart-count" class="badge">0</span>
+            </div>
+            <div id="login-btn" class="fas fa-user" role="button" tabindex="0" aria-label="Войти"></div>
+        </div>
+
+    </div>
+
+    <div class="header-2">
+        <nav class="navbar">
+            <a href="#home">главная</a>
+            <a href="#catalog">каталог</a>
+            <a href="#featured">рекомендуемые</a>
+            <a href="#arrivals">новинки</a>
+            <a href="#orders" id="orders-nav-link" class="auth-only-link">заказы</a>
+            <a href="#reviews">отзывы</a>
+            <a href="#blogs">блоги</a>
+        </nav>
+    </div>
+
+</header>
+
+<!-- header section ends -->
+
+<!-- bottom navbar  -->
+
+<nav class="bottom-navbar">
+    <a href="#home" class="fas fa-home"></a>
+    <a href="#catalog" class="fas fa-th-large"></a>
+    <a href="#featured" class="fas fa-list"></a>
+    <a href="#arrivals" class="fas fa-tags"></a>
+    <a href="#orders" id="orders-bottom-link" class="fas fa-receipt auth-only-link"></a>
+    <a href="#reviews" class="fas fa-comments"></a>
+    <a href="#blogs" class="fas fa-blog"></a>
+</nav>
+
+<!-- login form  -->
+
+<div class="login-form-container" id="auth-container">
+
+    <button type="button" id="close-login-btn" class="auth-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+
+    <form action="" class="auth-form" id="login-form">
+        <h3>вход</h3>
+        <span>email</span>
+        <input type="email" class="box" placeholder="введите ваш email" id="login-email">
+        <span>пароль</span>
+        <input type="password" class="box" placeholder="введите пароль" id="login-password">
+        <div class="checkbox">
+            <input type="checkbox" id="remember-me">
+            <label for="remember-me"> запомнить меня</label>
+        </div>
+        <input type="submit" value="войти" class="btn">
+        <p>забыли пароль ? <a href="#">нажмите здесь</a></p>
+        <p>нет аккаунта ? <a href="#" id="show-register">создать</a></p>
+    </form>
+
+    <form action="" class="auth-form auth-form--hidden" id="register-form">
+        <h3>регистрация</h3>
+        <span>имя</span>
+        <input type="text" class="box" placeholder="только буквы, до 20 символов" id="register-name" maxlength="20" autocomplete="given-name" required>
+        <span>фамилия</span>
+        <input type="text" class="box" placeholder="только буквы, до 20 символов" id="register-surname" maxlength="20" autocomplete="family-name" required>
+        <span>ник / логин</span>
+        <input type="text" class="box" placeholder="до 20 символов" id="register-username" maxlength="20" autocomplete="username" required>
+        <span>email</span>
+        <input type="email" class="box" placeholder="введите ваш email" id="register-email" required>
+        <span>пароль</span>
+        <input type="password" class="box" placeholder="придумайте пароль" id="register-password" required>
+        <span>повторите пароль</span>
+        <input type="password" class="box" placeholder="повторите пароль" id="register-password2" required>
+        <input type="submit" value="зарегистрироваться" class="btn" id="register-submit-btn">
+        <p>уже есть аккаунт ? <a href="#" id="show-login">войти</a></p>
+    </form>
+
+</div>
+
+<!-- consent modal (registration) -->
+
+<div class="consent-modal" id="consent-modal">
+
+    <div class="consent-modal__backdrop" id="consent-backdrop"></div>
+
+    <div class="consent-modal__box">
+        <h3>согласие на обработку данных</h3>
+        <p class="consent-modal__text">Для завершения регистрации необходимо подтвердить согласие с документами компании.</p>
+        <div class="consent-modal__checkbox checkbox">
+            <input type="checkbox" id="consent-checkbox">
+            <label for="consent-checkbox">
+                Я соглашаюсь с
+                <a href="#" id="privacy-link">политикой конфиденциальности</a>
+                и
+                <a href="#" id="terms-link">условиями компании</a>
+            </label>
+        </div>
+        <button type="button" class="btn consent-ok-btn" id="consent-ok-btn" disabled>ок</button>
+    </div>
+
+</div>
+
+<!-- user menu panel  -->
+
+<div class="side-panel user-panel" id="user-panel">
+
+    <div class="side-panel__backdrop" data-panel="user"></div>
+
+    <aside class="side-panel__drawer user-drawer">
+        <header class="side-panel__header user-header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-user-circle"></i></span>
+                <div>
+                    <h3>аккаунт</h3>
+                    <p class="side-panel__subtitle" id="user-panel-greeting">личный кабинет</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-user-btn" aria-label="Закрыть меню">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body user-panel__body">
+            <div class="user-profile-card" id="user-profile-card">
+                <p><span>имя</span> <strong id="profile-name">—</strong></p>
+                <p><span>фамилия</span> <strong id="profile-surname">—</strong></p>
+                <p><span>ник / логин</span> <strong id="profile-username">—</strong></p>
+                <p><span>email</span> <strong id="profile-email">—</strong></p>
+            </div>
+            <nav class="user-menu-nav">
+                <button type="button" class="user-menu-link" id="user-menu-orders">
+                    <i class="fas fa-receipt"></i> мои заказы
+                </button>
+                <button type="button" class="user-menu-link" id="user-menu-reviews">
+                    <i class="fas fa-comments"></i> отзывы на сайте
+                </button>
+                <button type="button" class="user-menu-link admin-only-link" id="user-menu-admin">
+                    <i class="fas fa-cog"></i> панель администратора
+                </button>
+                <button type="button" class="user-menu-link user-menu-link--logout" id="user-menu-logout">
+                    <i class="fas fa-sign-out-alt"></i> выход
+                </button>
+            </nav>
+            <p class="review-login-hint" id="site-review-login-hint">Войдите, чтобы оставить отзыв о сайте</p>
+            <div class="user-site-review-block" id="user-site-review-block">
+                <h4 class="user-panel__section-title">отзыв о сайте</h4>
+                <form class="review-form" id="site-review-form">
+                    <label class="review-form__label">оценка</label>
+                    <div class="star-rating-input" data-rating-name="site-rating">
+                        <button type="button" class="star-rating-input__star active" data-star="1" aria-label="1 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="2" aria-label="2 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="3" aria-label="3 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="4" aria-label="4 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="5" aria-label="5 из 5"><i class="fas fa-star"></i></button>
+                        <input type="hidden" name="site-rating" value="5">
+                    </div>
+                    <label class="review-form__label" for="site-review-text">ваш отзыв</label>
+                    <textarea class="review-form__textarea box" id="site-review-text" rows="3" maxlength="200" data-max-chars="200" data-counter="site-review-counter" placeholder="Расскажите о покупках в «Книжной точке»..." required></textarea>
+                    <span class="char-counter" id="site-review-counter">0/200</span>
+                    <button type="submit" class="btn review-form__submit">отправить отзыв</button>
+                    <p class="review-form__hint">Отзыв сохраняется в вашем браузере. Повторная отправка обновит ваш отзыв.</p>
+                </form>
+            </div>
+        </div>
+    </aside>
+
+</div>
+
+<!-- wishlist panel  -->
+
+<div class="side-panel wishlist-panel" id="wishlist-panel">
+
+    <div class="side-panel__backdrop" data-panel="wishlist"></div>
+
+    <aside class="side-panel__drawer wishlist-drawer">
+        <header class="side-panel__header wishlist-header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-heart"></i></span>
+                <div>
+                    <h3>избранное</h3>
+                    <p class="side-panel__subtitle">ваши любимые книги</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-wishlist-btn" aria-label="Закрыть избранное">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body" id="wishlist-items">
+            <p class="panel-empty">Список избранного пуст</p>
+        </div>
+    </aside>
+
+</div>
+
+<!-- admin panel -->
+
+<div class="side-panel admin-panel" id="admin-panel">
+
+    <div class="side-panel__backdrop" data-panel="admin"></div>
+
+    <aside class="side-panel__drawer admin-drawer">
+        <header class="side-panel__header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-cog"></i></span>
+                <div>
+                    <h3>администратор</h3>
+                    <p class="side-panel__subtitle">управление магазином</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-admin-btn" aria-label="Закрыть">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body admin-panel__body">
+            <h4 class="admin-section-title">книги</h4>
+            <div id="admin-books-list" class="admin-list"></div>
+            <h4 class="admin-section-title">пользователи</h4>
+            <div id="admin-users-list" class="admin-list"></div>
+        </div>
+    </aside>
+
+</div>
+
+<div class="admin-book-editor" id="admin-book-editor">
+    <div class="admin-book-editor__box">
+        <h3>редактирование книги</h3>
+        <form id="admin-book-form">
+            <span>название</span>
+            <input type="text" class="box" id="admin-book-title" maxlength="80" required>
+            <span>автор</span>
+            <input type="text" class="box" id="admin-book-author" maxlength="60" required>
+            <span>цена (₽)</span>
+            <input type="number" class="box" id="admin-book-price" min="0" required>
+            <span>старая цена (₽)</span>
+            <input type="number" class="box" id="admin-book-old-price" min="0">
+            <span>наличие (шт.)</span>
+            <input type="number" class="box" id="admin-book-stock" min="0" required>
+            <span>жанры (через запятую)</span>
+            <input type="text" class="box" id="admin-book-genres" maxlength="120">
+            <span>описание</span>
+            <textarea class="box" id="admin-book-description" rows="3" maxlength="500"></textarea>
+            <div class="admin-book-editor__actions">
+                <button type="button" class="btn" id="admin-book-cancel">отмена</button>
+                <button type="submit" class="btn">сохранить</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- cart panel  -->
+
+<div class="side-panel cart-panel" id="cart-panel">
+
+    <div class="side-panel__backdrop" data-panel="cart"></div>
+
+    <aside class="side-panel__drawer cart-drawer">
+        <header class="side-panel__header cart-header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-shopping-cart"></i></span>
+                <div>
+                    <h3>корзина</h3>
+                    <p class="side-panel__subtitle">проверьте заказ перед оплатой</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-cart-btn" aria-label="Закрыть корзину">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body" id="cart-items">
+            <p class="panel-empty">Корзина пуста</p>
+        </div>
+        <footer class="side-panel__footer cart-footer">
+            <div class="cart-total">
+                <span>итого</span>
+                <strong id="cart-total-price">0 ₽</strong>
+            </div>
+            <button type="button" class="btn checkout-btn" id="checkout-btn">оформить заказ</button>
+        </footer>
+    </aside>
+
+</div>
+
+<!-- home section starts  -->
+
+<section class="home" id="home">
+
+    <div class="row">
+
+        <div class="content">
+            <h3>скидка до 75%</h3>
+            <p>Хорошая новость для всех вас: при покупке любой книги на нашем сайте вы получаете скидку 75%, а также бесплатную доставку.</p>
+            <a href="#" class="btn">купить сейчас</a>
+        </div>
+
+        <div class="swiper books-slider">
+            <div class="swiper-wrapper">
+                <a href="#catalog" class="swiper-slide"><img src="image/war-and-peace.jpg" alt="Война и мир"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/crime-punishment.jpg" alt="Преступление и наказание"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/master-margarita.jpg" alt="Мастер и Маргарита"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/harry-potter-1.jpg" alt="Гарри Поттер"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/little-prince.jpg" alt="Маленький принц"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/1984.jpg" alt="1984"></a>
+            </div>
+        </div>
+
+    </div>
+
+</section>
+
+<!-- home section ense  -->
+
+<!-- icons section starts  -->
+
+<section class="icons-container">
+
+    <div class="icons">
+        <i class="fas fa-shipping-fast"></i>
+        <div class="content">
+            <h3>бесплатная доставка</h3>
+            <p>при заказе от 7 500 ₽</p>
+        </div>
+    </div>
+
+    <div class="icons">
+        <i class="fas fa-lock"></i>
+        <div class="content">
+            <h3>безопасная оплата</h3>
+            <p>100% безопасная оплата</p>
+        </div>
+    </div>
+
+    <div class="icons">
+        <i class="fas fa-redo-alt"></i>
+        <div class="content">
+            <h3>легкий возврат</h3>
+            <p>возврат в течение 10 дней</p>
+        </div>
+    </div>
+
+    <div class="icons">
+        <i class="fas fa-headset"></i>
+        <div class="content">
+            <h3>поддержка 24/7</h3>
+            <p>звоните в любое время</p>
+        </div>
+    </div>
+
+</section>
+
+<!-- icons section ends -->
+
+<!-- catalog section starts  -->
+
+<section class="catalog" id="catalog">
+
+    <h1 class="heading"> <span>каталог книг</span> </h1>
+
+    <div class="catalog-toolbar">
+        <p class="catalog-toolbar__label"><i class="fas fa-filter"></i> фильтр по жанрам</p>
+        <div class="genre-filters" id="genre-filters"></div>
+        <p class="catalog-count" id="catalog-count"></p>
+    </div>
+
+    <div class="swiper catalog-slider">
+        <div class="swiper-wrapper" id="catalog-wrapper"></div>
+        <div class="swiper-button-next catalog-next"></div>
+        <div class="swiper-button-prev catalog-prev"></div>
+        <div class="swiper-pagination catalog-pagination"></div>
+    </div>
+
+    <p class="catalog-empty" id="catalog-empty">Книги не найдены. Попробуйте другой запрос или жанр.</p>
+
+</section>
+
+<!-- catalog section ends -->
+
+<!-- featured section starts  -->
+
+<section class="featured" id="featured">
+
+    <h1 class="heading"> <span>рекомендуемые книги</span> </h1>
+
+    <div class="swiper featured-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-1.jpg" alt="Война и мир">
+                </div>
+                <div class="content">
+                    <h3>война и мир</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-2.jpg" alt="Преступление и наказание">
+                </div>
+                <div class="content">
+                    <h3>преступление и наказание</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-3.png" alt="Мастер и Маргарита">
+                </div>
+                <div class="content">
+                    <h3>мастер и маргарита</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-4.jpg" alt="Гарри Поттер и философский камень">
+                </div>
+                <div class="content">
+                    <h3>гарри поттер и философский камень</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-5.png" alt="Маленький принц">
+                </div>
+                <div class="content">
+                    <h3>маленький принц</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-6.png" alt="1984">
+                </div>
+                <div class="content">
+                    <h3>1984</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-7.png" alt="Убить пересмешника">
+                </div>
+                <div class="content">
+                    <h3>убить пересмешника</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-8.png" alt="Алхимик">
+                </div>
+                <div class="content">
+                    <h3>алхимик</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-9.png" alt="Три мушкетёра">
+                </div>
+                <div class="content">
+                    <h3>три мушкетёра</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-10.png" alt="Гроздья гнева">
+                </div>
+                <div class="content">
+                    <h3>гроздья гнева</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="swiper-button-next"></div>
+        <div class="swiper-button-prev"></div>
+
+    </div>
+
+</section>
+
+<!-- featured section ends -->
+
+<!-- newsletter section starts -->
+
+<section class="newsletter">
+
+    <form action="" id="newsletter-form">
+        <h3>подпишитесь на обновления</h3>
+        <input type="email" placeholder="введите ваш email" id="newsletter-email" class="box" maxlength="60" required>
+        <input type="submit" value="подписаться" class="btn">
+    </form>
+
+</section>
+
+<!-- newsletter section ends -->
+
+<!-- arrivals section starts  -->
+
+<section class="arrivals" id="arrivals">
+
+    <h1 class="heading"> <span>новинки</span> </h1>
+
+    <div class="swiper arrivals-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-1.png" alt="Анна Каренина">
+                </div>
+                <div class="content">
+                    <h3>анна каренина</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-2.png" alt="Евгений Онегин">
+                </div>
+                <div class="content">
+                    <h3>евгений онегин</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-3.png" alt="Отцы и дети">
+                </div>
+                <div class="content">
+                    <h3>отцы и дети</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-4.png" alt="Игра престолов">
+                </div>
+                <div class="content">
+                    <h3>игра престолов</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-5.png" alt="Дюна">
+                </div>
+                <div class="content">
+                    <h3>дюна</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="swiper arrivals-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-6.png" alt="Великий Гэтсби">
+                </div>
+                <div class="content">
+                    <h3>великий гэтсби</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-7.png" alt="Пикник на обочине">
+                </div>
+                <div class="content">
+                    <h3>пикник на обочине</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-8.png" alt="Сумерки">
+                </div>
+                <div class="content">
+                    <h3>сумерки</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-9.jpg" alt="Хоббит">
+                </div>
+                <div class="content">
+                    <h3>хоббит</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-10.jpg" alt="Сто лет одиночества">
+                </div>
+                <div class="content">
+                    <h3>сто лет одиночества</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- arrivals section ends -->
+
+<!-- deal section starts  -->
+
+<section class="deal deal--image-bottom">
+
+    <div class="content">
+        <h3>предложение дня</h3>
+        <h1>скидка до 50%</h1>
+        <p>Хорошая новость для вас: при покупке любой книги в субботу и воскресенье вы получаете скидку 50% и бесплатную доставку.</p>
+        <a href="#catalog" class="btn">купить сейчас</a>
+    </div>
+
+    <div class="image">
+        <img src="image/harry-potter-1.jpg" alt="Акция дня">
+    </div>
+
+</section>
+
+<!-- deal section ends -->
+
+<!-- reviews section starts  -->
+
+<section class="reviews" id="reviews">
+
+    <h1 class="heading"> <span>отзывы клиентов</span> </h1>
+
+    <p class="reviews-section-hint">Оставьте отзыв о магазине в меню профиля (три полоски в шапке после входа).</p>
+
+    <p class="reviews-empty" id="site-reviews-empty">Пока нет отзывов. Станьте первым — войдите в аккаунт и оставьте отзыв в меню профиля.</p>
+
+    <div class="swiper reviews-slider">
+
+        <div class="swiper-wrapper" id="site-reviews-wrapper"></div>
+
+    </div>
+    
+</section>
+
+<!-- reviews section ends -->
+
+<!-- blogs section starts  -->
+
+<section class="blogs" id="blogs">
+
+    <h1 class="heading"> <span>наши блоги</span> </h1>
+
+    <div class="swiper blogs-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/war-and-peace.jpg" alt="Блог о книгах">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/crime-punishment.jpg" alt="Блог о чтении">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/master-margarita.jpg" alt="Блог о литературе">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/hobbit.jpg" alt="Блог о саморазвитии">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/hundred-years.jpg" alt="Блог о новых книгах">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- blogs section ends -->
+
+<!-- orders section starts -->
+
+<section class="orders auth-only-section" id="orders">
+
+    <h1 class="heading"> <span>мои заказы</span> </h1>
+
+    <div class="orders-container" id="orders-container">
+        <p class="orders-empty">Войдите в аккаунт, чтобы увидеть историю заказов.</p>
+    </div>
+
+</section>
+
+<!-- orders section ends -->
+
+<!-- footer section starts  -->
+
+<section class="footer">
+
+    <div class="box-container">
+
+        <div class="box">
+            <h3>наши локации</h3>
+            <a href="#" data-location="india"> <i class="fas fa-map-marker-alt"></i> Индия </a>
+            <a href="#" data-location="usa"> <i class="fas fa-map-marker-alt"></i> США </a>
+            <a href="#" data-location="russia"> <i class="fas fa-map-marker-alt"></i> Россия </a>
+            <a href="#" data-location="france"> <i class="fas fa-map-marker-alt"></i> Франция </a>
+            <a href="#" data-location="japan"> <i class="fas fa-map-marker-alt"></i> Япония </a>
+        </div>
+
+        <div class="box">
+            <h3>быстрые ссылки</h3>
+            <a href="#home"> <i class="fas fa-arrow-right"></i> главная </a>
+            <a href="#catalog"> <i class="fas fa-arrow-right"></i> каталог </a>
+            <a href="#featured"> <i class="fas fa-arrow-right"></i> рекомендуемые </a>
+            <a href="#arrivals"> <i class="fas fa-arrow-right"></i> новинки </a>
+            <a href="#reviews"> <i class="fas fa-arrow-right"></i> отзывы </a>
+            <a href="#blogs"> <i class="fas fa-arrow-right"></i> блоги </a>
+        </div>
+
+        <div class="box">
+            <h3>дополнительные ссылки</h3>
+            <a href="#"> <i class="fas fa-arrow-right"></i> информация об аккаунте </a>
+            <a href="#orders" id="orders-footer-link" class="auth-only-link"> <i class="fas fa-arrow-right"></i> заказы </a>
+            <a href="#" id="footer-privacy-link"> <i class="fas fa-arrow-right"></i> политика конфиденциальности </a>
+            <a href="#"> <i class="fas fa-arrow-right"></i> способы оплаты </a>
+            <a href="#"> <i class="fas fa-arrow-right"></i> наши услуги </a>
+        </div>
+
+        <div class="box">
+            <h3>контактная информация</h3>
+            <a href="tel:+79502196801"> <i class="fas fa-phone"></i> 8 950 219 68 01 </a>
+            <a href="mailto:miller.maksim26@gmail.com"> <i class="fas fa-envelope"></i> miller.maksim26@gmail.com </a>
+        </div>
+        
+    </div>
+
+</section>
+
+<!-- footer section ends -->
+
+<!-- book detail modal -->
+
+<div class="book-detail-modal" id="book-detail-modal">
+    <div class="book-detail-modal__backdrop" id="book-detail-backdrop"></div>
+    <div class="book-detail-modal__box">
+        <button type="button" class="book-detail-modal__close" id="book-detail-close" aria-label="Закрыть">
+            <i class="fas fa-times"></i>
+        </button>
+        <div class="book-detail-modal__content">
+            <div class="book-detail-modal__image">
+                <img src="" alt="" id="book-detail-image">
+            </div>
+            <div class="book-detail-modal__info">
+                <p class="book-detail-modal__genres" id="book-detail-genres"></p>
+                <h3 id="book-detail-title"></h3>
+                <p class="book-detail-modal__author" id="book-detail-author"></p>
+                <p class="book-detail-stock" id="book-detail-stock"></p>
+                <p class="book-detail-modal__description" id="book-detail-description"></p>
+                <div class="book-detail-modal__price" id="book-detail-price"></div>
+                <div class="book-detail-modal__actions">
+                    <button type="button" class="btn" id="book-detail-cart">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" id="book-detail-favorite" aria-label="В избранное"></button>
+                </div>
+                <div class="book-detail-reviews" id="book-detail-reviews">
+                    <h4 class="book-detail-reviews__title">отзывы о книге <span id="book-reviews-count"></span></h4>
+                    <div class="book-reviews-list" id="book-reviews-list"></div>
+                    <p class="review-login-hint" id="book-review-login-hint">Войдите в аккаунт, чтобы оставить отзыв о книге</p>
+                    <div class="review-form-wrap" id="book-review-form-wrap">
+                        <form class="review-form" id="book-review-form">
+                            <label class="review-form__label">оценка</label>
+                            <div class="star-rating-input" data-rating-name="book-rating">
+                                <button type="button" class="star-rating-input__star active" data-star="1" aria-label="1 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="2" aria-label="2 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="3" aria-label="3 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="4" aria-label="4 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="5" aria-label="5 из 5"><i class="fas fa-star"></i></button>
+                                <input type="hidden" name="book-rating" value="5">
+                            </div>
+                            <label class="review-form__label" for="book-review-text">ваш отзыв</label>
+                            <textarea class="review-form__textarea box" id="book-review-text" rows="3" maxlength="200" data-max-chars="200" data-counter="book-review-counter" placeholder="Поделитесь впечатлениями о книге..." required></textarea>
+                            <span class="char-counter" id="book-review-counter">0/200</span>
+                            <button type="submit" class="btn review-form__submit">отправить отзыв</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- loader  -->
+
+<!-- delivery modal -->
+<div class="checkout-modal" id="delivery-modal">
+    <div class="checkout-modal__backdrop" id="delivery-modal-backdrop"></div>
+    <div class="checkout-modal__box">
+        <button type="button" class="checkout-modal__close" id="delivery-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3>данные доставки</h3>
+        <form id="delivery-form" class="checkout-form">
+            <span>ФИО получателя</span>
+            <input type="text" class="box" id="delivery-name" maxlength="40" required>
+            <span>телефон</span>
+            <input type="tel" class="box" id="delivery-phone" placeholder="89001234567" maxlength="11" required>
+            <span>город</span>
+            <input type="text" class="box" id="delivery-city" maxlength="30" required>
+            <span>адрес</span>
+            <input type="text" class="box" id="delivery-address" maxlength="100" required>
+            <span>индекс</span>
+            <input type="text" class="box" id="delivery-zip" placeholder="630000" maxlength="6" required>
+            <button type="submit" class="btn">далее — оплата</button>
+        </form>
+    </div>
+</div>
+
+<!-- payment modal -->
+<div class="checkout-modal" id="payment-modal">
+    <div class="checkout-modal__backdrop" id="payment-modal-backdrop"></div>
+    <div class="checkout-modal__box">
+        <button type="button" class="checkout-modal__close" id="payment-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3>способ оплаты</h3>
+        <form id="payment-form" class="checkout-form">
+            <label class="payment-option"><input type="radio" name="payment-method" value="card" checked> <i class="fas fa-credit-card"></i> банковская карта</label>
+            <label class="payment-option"><input type="radio" name="payment-method" value="sbp"> <i class="fas fa-mobile-alt"></i> СБП</label>
+            <label class="payment-option"><input type="radio" name="payment-method" value="cash"> <i class="fas fa-money-bill-wave"></i> наличные при получении</label>
+            <button type="submit" class="btn">подтвердить заказ</button>
+        </form>
+    </div>
+</div>
+
+<!-- document modal (privacy / terms) -->
+<div class="doc-modal" id="doc-modal">
+    <div class="doc-modal__backdrop" id="doc-modal-backdrop"></div>
+    <div class="doc-modal__box">
+        <button type="button" class="doc-modal__close" id="doc-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3 id="doc-modal-title"></h3>
+        <div class="doc-modal__body" id="doc-modal-body"></div>
+    </div>
+</div>
+
+<!-- location modal -->
+<div class="location-modal" id="location-modal">
+    <div class="location-modal__backdrop" id="location-modal-backdrop"></div>
+    <div class="location-modal__box">
+        <button type="button" class="location-modal__close" id="location-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3 id="location-modal-title">локация</h3>
+        <iframe id="location-map-frame" class="location-map-frame" title="Карта" loading="lazy"></iframe>
+        <a href="#" target="_blank" rel="noopener" class="btn location-map-link" id="location-map-link">открыть на карте</a>
+    </div>
+</div>
+
+<div class="loader-container">
+    <div class="loader-spinner" aria-label="Загрузка"></div>
+</div>
+
+<script src="vendor/swiper/swiper-bundle.min.js"></script>
+<script src="js/books.js"></script>
+<script src="js/catalog-search.js"></script>
+<script src="js/reviews.js"></script>
+<script src="js/script.js"></script>
+<script src="js/admin.js"></script>
+
+</body>
+</html>
