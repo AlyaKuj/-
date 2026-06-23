@@ -1,0 +1,5159 @@
+const CART_KEY = 'bookstore_cart';
+const WISHLIST_KEY = 'bookstore_wishlist';
+const USERS_KEY = 'bookstore_users';
+const CURRENT_USER_KEY = 'bookstore_current_user';
+const ORDERS_KEY = 'bookstore_orders';
+
+searchForm = document.querySelector('.search-form');
+let loginForm = document.querySelector('.login-form-container');
+const cartPanel = document.getElementById('cart-panel');
+const wishlistPanel = document.getElementById('wishlist-panel');
+const userPanel = document.getElementById('user-panel');
+
+let cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]');
+let wishlist = JSON.parse(localStorage.getItem(WISHLIST_KEY) || '[]');
+let users = JSON.parse(localStorage.getItem(USERS_KEY) || '[]');
+let orders = JSON.parse(localStorage.getItem(ORDERS_KEY) || '{}');
+let currentUser = JSON.parse(localStorage.getItem(CURRENT_USER_KEY) || 'null');
+let pendingRegistration = null;
+
+function formatPrice(num) {
+  return num.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
+}
+
+function parsePrice(text) {
+  return parseInt(String(text).replace(/\D/g, ''), 10) || 0;
+}
+
+function saveCart() {
+  localStorage.setItem(CART_KEY, JSON.stringify(cart));
+}
+
+function saveWishlist() {
+  localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlist));
+}
+
+function saveUsers() {
+  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+}
+
+function saveOrders() {
+  localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+}
+
+function saveCurrentUser() {
+  localStorage.setItem(CURRENT_USER_KEY, JSON.stringify(currentUser));
+}
+
+const REGISTER_FIELD_MAX = 20;
+const REGISTER_LETTERS_ONLY = /^[a-zA-Zа-яА-ЯёЁ]+$/;
+const REGISTER_USERNAME = /^[a-zA-Zа-яА-ЯёЁ0-9_]+$/;
+
+function getUserFullName(user) {
+  if (!user) return '';
+  const parts = [user.name, user.surname].filter(Boolean);
+  return parts.join(' ').trim();
+}
+
+function filterRegisterLetters(value) {
+  return value.replace(/[^a-zA-Zа-яА-ЯёЁ]/g, '').slice(0, REGISTER_FIELD_MAX);
+}
+
+function filterRegisterUsername(value) {
+  return value.replace(/[^a-zA-Zа-яА-ЯёЁ0-9_]/g, '').slice(0, REGISTER_FIELD_MAX);
+}
+
+function setupRegisterFieldLimits() {
+  const nameInput = document.getElementById('register-name');
+  const surnameInput = document.getElementById('register-surname');
+  const usernameInput = document.getElementById('register-username');
+
+  nameInput?.addEventListener('input', () => {
+    const filtered = filterRegisterLetters(nameInput.value);
+    if (nameInput.value !== filtered) nameInput.value = filtered;
+  });
+  surnameInput?.addEventListener('input', () => {
+    const filtered = filterRegisterLetters(surnameInput.value);
+    if (surnameInput.value !== filtered) surnameInput.value = filtered;
+  });
+  usernameInput?.addEventListener('input', () => {
+    const filtered = filterRegisterUsername(usernameInput.value);
+    if (usernameInput.value !== filtered) usernameInput.value = filtered;
+  });
+}
+
+function renderUserProfile() {
+  const nameEl = document.getElementById('profile-name');
+  const surnameEl = document.getElementById('profile-surname');
+  const usernameEl = document.getElementById('profile-username');
+  const emailEl = document.getElementById('profile-email');
+  const greetingEl = document.getElementById('user-panel-greeting');
+  if (!currentUser) return;
+  if (nameEl) nameEl.textContent = currentUser.name || '—';
+  if (surnameEl) surnameEl.textContent = currentUser.surname || '—';
+  if (usernameEl) usernameEl.textContent = currentUser.username || '—';
+  if (emailEl) emailEl.textContent = currentUser.email || '—';
+  if (greetingEl) {
+    greetingEl.textContent = currentUser.username || getUserFullName(currentUser) || 'личный кабинет';
+  }
+}
+
+function logoutUser() {
+  currentUser = null;
+  saveCurrentUser();
+  userPanel?.classList.remove('active');
+  setAuthUI();
+  showToast('Вы вышли из аккаунта');
+}
+
+function setAuthUI() {
+  const isLoggedIn = !!currentUser;
+  document.querySelectorAll('.auth-only-link').forEach((el) => {
+    el.style.display = isLoggedIn ? '' : 'none';
+  });
+  document.querySelectorAll('.auth-only-section').forEach((el) => {
+    el.style.display = isLoggedIn ? 'block' : 'none';
+  });
+  const loginBtn = document.getElementById('login-btn');
+  if (loginBtn) {
+    loginBtn.className = isLoggedIn ? 'fas fa-bars user-menu-trigger' : 'fas fa-user';
+    loginBtn.title = isLoggedIn ? 'Меню аккаунта' : 'Войти';
+    loginBtn.setAttribute('aria-label', isLoggedIn ? 'Меню аккаунта' : 'Войти');
+  }
+  if (isLoggedIn) renderUserProfile();
+  renderOrders();
+  if (typeof onAuthChangedForReviews === 'function') onAuthChangedForReviews();
+}
+
+function renderOrders() {
+  const container = document.getElementById('orders-container');
+  if (!container) return;
+  if (!currentUser) {
+    container.innerHTML = '<p class="orders-empty">Войдите в аккаунт, чтобы увидеть историю заказов.</p>';
+    return;
+  }
+  const userOrders = orders[currentUser.email] || [];
+  if (!userOrders.length) {
+    container.innerHTML = '<p class="orders-empty">У вас пока нет заказов.</p>';
+    return;
+  }
+  container.innerHTML = userOrders
+    .slice()
+    .reverse()
+    .map((order) => {
+      const date = new Date(order.createdAt).toLocaleString('ru-RU');
+      return `<div class="order-card">
+        <h4>Заказ #${order.id}</h4>
+        <p>Дата: ${date}</p>
+        <p>Позиций: ${order.itemsCount}</p>
+        <p class="total">Сумма: ${formatPrice(order.total)}</p>
+      </div>`;
+    })
+    .join('');
+}
+
+function showToast(message) {
+  let toast = document.querySelector('.toast');
+  if (!toast) {
+    toast = document.createElement('div');
+    toast.className = 'toast';
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.classList.add('show');
+  clearTimeout(showToast._timer);
+  showToast._timer = setTimeout(() => toast.classList.remove('show'), 2500);
+}
+
+const consentModal = document.getElementById('consent-modal');
+const consentCheckbox = document.getElementById('consent-checkbox');
+const consentOkBtn = document.getElementById('consent-ok-btn');
+const loginFormEl = document.getElementById('login-form');
+const registerFormEl = document.getElementById('register-form');
+
+function closeConsentModal() {
+  consentModal?.classList.remove('active');
+  if (consentCheckbox) consentCheckbox.checked = false;
+  if (consentOkBtn) {
+    consentOkBtn.disabled = true;
+    consentOkBtn.classList.remove('ready');
+  }
+}
+
+function openConsentModal() {
+  closeConsentModal();
+  consentModal?.classList.add('active');
+}
+
+function updateConsentOkButton() {
+  if (!consentOkBtn || !consentCheckbox) return;
+  const checked = consentCheckbox.checked;
+  consentOkBtn.disabled = !checked;
+  consentOkBtn.classList.toggle('ready', checked);
+}
+
+function showAuthForm(type) {
+  if (!loginFormEl || !registerFormEl) return;
+  if (type === 'register') {
+    loginFormEl.classList.add('auth-form--hidden');
+    registerFormEl.classList.remove('auth-form--hidden');
+  } else {
+    registerFormEl.classList.add('auth-form--hidden');
+    loginFormEl.classList.remove('auth-form--hidden');
+  }
+}
+
+function setupAuthForms() {
+  setupRegisterFieldLimits();
+
+  loginFormEl?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = document.getElementById('login-email')?.value?.trim().toLowerCase();
+    const password = document.getElementById('login-password')?.value || '';
+    const user = users.find((u) => u.email === email && u.password === password);
+    if (!user) {
+      showToast('Неверный email или пароль');
+      return;
+    }
+    currentUser = {
+      name: user.name,
+      surname: user.surname || '',
+      username: user.username || '',
+      email: user.email,
+    };
+    saveCurrentUser();
+    loginForm?.classList.remove('active');
+    document.body.style.overflow = '';
+    loginFormEl.reset();
+    setAuthUI();
+    showToast(`Добро пожаловать, ${user.username || getUserFullName(user)}!`);
+  });
+
+  document.getElementById('show-register')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showAuthForm('register');
+  });
+
+  document.getElementById('show-login')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showAuthForm('login');
+  });
+
+  registerFormEl?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = document.getElementById('register-name')?.value?.trim();
+    const surname = document.getElementById('register-surname')?.value?.trim();
+    const username = document.getElementById('register-username')?.value?.trim();
+    const email = document.getElementById('register-email')?.value?.trim().toLowerCase();
+    const pass = document.getElementById('register-password')?.value;
+    const pass2 = document.getElementById('register-password2')?.value;
+    if (!name || !surname || !username || !email || !pass) {
+      showToast('Заполните все поля');
+      return;
+    }
+    if (!REGISTER_LETTERS_ONLY.test(name) || !REGISTER_LETTERS_ONLY.test(surname)) {
+      showToast('Имя и фамилия — только буквы (до 20 символов)');
+      return;
+    }
+    if (name.length > REGISTER_FIELD_MAX || surname.length > REGISTER_FIELD_MAX) {
+      showToast('Имя и фамилия — не более 20 символов');
+      return;
+    }
+    if (!REGISTER_USERNAME.test(username) || username.length > REGISTER_FIELD_MAX) {
+      showToast('Ник / логин: буквы, цифры и _, до 20 символов');
+      return;
+    }
+    if (pass !== pass2) {
+      showToast('Пароли не совпадают');
+      return;
+    }
+    if (users.some((u) => u.email === email)) {
+      showToast('Аккаунт с таким email уже существует');
+      return;
+    }
+    if (users.some((u) => u.username?.toLowerCase() === username.toLowerCase())) {
+      showToast('Этот ник / логин уже занят');
+      return;
+    }
+    pendingRegistration = { name, surname, username, email, password: pass };
+    openConsentModal();
+  });
+
+  consentCheckbox?.addEventListener('change', updateConsentOkButton);
+
+  consentOkBtn?.addEventListener('click', () => {
+    if (!consentCheckbox?.checked || !pendingRegistration) return;
+    users.push(pendingRegistration);
+    saveUsers();
+    closeConsentModal();
+    loginForm?.classList.remove('active');
+    document.body.style.overflow = '';
+    showAuthForm('login');
+    registerFormEl?.reset();
+    pendingRegistration = null;
+    showToast('Регистрация успешно завершена!');
+  });
+
+  document.getElementById('consent-backdrop')?.addEventListener('click', closeConsentModal);
+
+  document.getElementById('privacy-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showToast('Политика конфиденциальности');
+  });
+
+  document.getElementById('terms-link')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    showToast('Условия компании');
+  });
+}
+
+function closeAllPanels() {
+  loginForm?.classList.remove('active');
+  cartPanel?.classList.remove('active');
+  wishlistPanel?.classList.remove('active');
+  userPanel?.classList.remove('active');
+  closeConsentModal();
+  if (typeof closeBookDetail === 'function') closeBookDetail();
+  document.body.style.overflow = '';
+}
+
+function openPanel(panel) {
+  closeAllPanels();
+  panel?.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+function setupSidePanels() {
+  document.querySelectorAll('.side-panel__backdrop').forEach((backdrop) => {
+    backdrop.addEventListener('click', () => {
+      const panel = backdrop.closest('.side-panel');
+      panel?.classList.remove('active');
+      document.body.style.overflow = '';
+    });
+  });
+
+  const closeCartBtn = document.getElementById('close-cart-btn');
+  const closeWishlistBtn = document.getElementById('close-wishlist-btn');
+  const closeUserBtn = document.getElementById('close-user-btn');
+
+  if (closeUserBtn) {
+    closeUserBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      userPanel?.classList.remove('active');
+      document.body.style.overflow = '';
+    });
+  }
+
+  document.getElementById('user-menu-orders')?.addEventListener('click', () => {
+    userPanel?.classList.remove('active');
+    document.body.style.overflow = '';
+    const ordersSection = document.getElementById('orders');
+    if (ordersSection) {
+      ordersSection.scrollIntoView({ behavior: 'smooth' });
+    }
+  });
+
+  document.getElementById('user-menu-logout')?.addEventListener('click', () => {
+    logoutUser();
+  });
+
+  if (closeCartBtn) {
+    closeCartBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      cartPanel?.classList.remove('active');
+      document.body.style.overflow = '';
+    });
+  }
+
+  if (closeWishlistBtn) {
+    closeWishlistBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      wishlistPanel?.classList.remove('active');
+      document.body.style.overflow = '';
+    });
+  }
+
+  document.querySelectorAll('.side-panel__drawer').forEach((drawer) => {
+    drawer.addEventListener('click', (e) => e.stopPropagation());
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAllPanels();
+  });
+}
+
+function updateBadges() {
+  const cartCount = cart.reduce((sum, item) => sum + item.qty, 0);
+  const cartBadge = document.getElementById('cart-count');
+  const wishlistBadge = document.getElementById('wishlist-count');
+
+  if (cartBadge) {
+    cartBadge.textContent = cartCount;
+    cartBadge.classList.toggle('show', cartCount > 0);
+  }
+  if (wishlistBadge) {
+    wishlistBadge.textContent = wishlist.length;
+    wishlistBadge.classList.toggle('show', wishlist.length > 0);
+  }
+}
+
+function syncFavoriteButtons() {
+  document.querySelectorAll('.favorite-btn').forEach((btn) => {
+    const box = btn.closest('.box');
+    if (!box) return;
+    const product = getProductFromBox(box);
+    btn.classList.toggle('active', wishlist.some((item) => item.id === product.id));
+  });
+}
+
+function addToCart(product, showMessage = true) {
+  const existing = cart.find((item) => item.id === product.id);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    cart.push({ ...product, qty: 1 });
+  }
+  saveCart();
+  updateBadges();
+  renderCart();
+  if (showMessage) showToast('«' + product.title + '» добавлена в корзину');
+}
+
+function removeFromCart(id) {
+  cart = cart.filter((item) => item.id !== id);
+  saveCart();
+  updateBadges();
+  renderCart();
+}
+
+function changeQty(id, delta) {
+  const item = cart.find((i) => i.id === id);
+  if (!item) return;
+  item.qty += delta;
+  if (item.qty <= 0) {
+    removeFromCart(id);
+    return;
+  }
+  saveCart();
+  updateBadges();
+  renderCart();
+}
+
+function toggleWishlist(product) {
+  const index = wishlist.findIndex((item) => item.id === product.id);
+  if (index >= 0) {
+    wishlist.splice(index, 1);
+    showToast('Удалено из избранного');
+  } else {
+    wishlist.push(product);
+    showToast('Добавлено в избранное');
+  }
+  saveWishlist();
+  updateBadges();
+  renderWishlist();
+  syncFavoriteButtons();
+}
+
+function renderCart() {
+  const container = document.getElementById('cart-items');
+  const totalEl = document.getElementById('cart-total-price');
+  if (!container) return;
+
+  if (cart.length === 0) {
+    container.innerHTML = '<p class="panel-empty">Корзина пуста</p>';
+    if (totalEl) totalEl.textContent = '0 ₽';
+    return;
+  }
+
+  let total = 0;
+  container.innerHTML = cart
+    .map((item) => {
+      total += item.price * item.qty;
+      return `
+        <div class="panel-item" data-id="${item.id}">
+          <img src="${item.image}" alt="${item.title}">
+          <div class="info">
+            <h4>${item.title}</h4>
+            <div class="price">${formatPrice(item.price * item.qty)}</div>
+          </div>
+          <div class="panel-actions">
+            <div class="qty-controls">
+              <button type="button" class="qty-minus" data-id="${item.id}">−</button>
+              <span>${item.qty}</span>
+              <button type="button" class="qty-plus" data-id="${item.id}">+</button>
+            </div>
+            <button type="button" class="remove-btn" data-id="${item.id}" title="Удалить"><i class="fas fa-trash"></i></button>
+          </div>
+        </div>`;
+    })
+    .join('');
+
+  if (totalEl) totalEl.textContent = formatPrice(total);
+
+  container.querySelectorAll('.qty-minus').forEach((btn) => {
+    btn.onclick = () => changeQty(btn.dataset.id, -1);
+  });
+  container.querySelectorAll('.qty-plus').forEach((btn) => {
+    btn.onclick = () => changeQty(btn.dataset.id, 1);
+  });
+  container.querySelectorAll('.remove-btn').forEach((btn) => {
+    btn.onclick = () => removeFromCart(btn.dataset.id);
+  });
+}
+
+function renderWishlist() {
+  const container = document.getElementById('wishlist-items');
+  if (!container) return;
+
+  if (wishlist.length === 0) {
+    container.innerHTML = '<p class="panel-empty">Список избранного пуст</p>';
+    return;
+  }
+
+  container.innerHTML = wishlist
+    .map(
+      (item) => `
+      <div class="panel-item" data-id="${item.id}">
+        <img src="${item.image}" alt="${item.title}">
+        <div class="info">
+          <h4>${item.title}</h4>
+          <div class="price">${item.priceText}</div>
+        </div>
+        <div class="panel-actions">
+          <button type="button" class="add-cart-from-wish" data-id="${item.id}">в корзину</button>
+          <button type="button" class="remove-btn" data-id="${item.id}" title="Удалить"><i class="fas fa-trash"></i></button>
+        </div>
+      </div>`
+    )
+    .join('');
+
+  container.querySelectorAll('.remove-btn').forEach((btn) => {
+    btn.onclick = () => {
+      const product = wishlist.find((i) => i.id === btn.dataset.id);
+      if (product) toggleWishlist(product);
+    };
+  });
+  container.querySelectorAll('.add-cart-from-wish').forEach((btn) => {
+    btn.onclick = () => {
+      const product = wishlist.find((i) => i.id === btn.dataset.id);
+      if (product) addToCart(product);
+    };
+  });
+}
+
+document.querySelector('#search-btn').onclick = () => {
+  searchForm.classList.toggle('active');
+};
+
+document.querySelector('#login-btn').onclick = () => {
+  if (currentUser) {
+    const isOpen = userPanel?.classList.contains('active');
+    closeAllPanels();
+    if (!isOpen) {
+      renderUserProfile();
+      openPanel(userPanel);
+    }
+    return;
+  }
+  const isOpen = loginForm?.classList.contains('active');
+  closeAllPanels();
+  if (!isOpen) {
+    showAuthForm('login');
+    loginForm?.classList.add('active');
+    document.body.style.overflow = 'hidden';
+  }
+};
+
+document.querySelector('#close-login-btn')?.addEventListener('click', () => {
+  closeAllPanels();
+});
+
+document.getElementById('cart-btn').onclick = () => {
+  renderCart();
+  openPanel(cartPanel);
+};
+
+document.getElementById('wishlist-btn').onclick = () => {
+  renderWishlist();
+  openPanel(wishlistPanel);
+};
+
+document.getElementById('checkout-btn').onclick = () => {
+  if (!currentUser) {
+    showToast('Сначала войдите в аккаунт');
+    return;
+  }
+  if (cart.length === 0) {
+    showToast('Корзина пуста');
+    return;
+  }
+  const total = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
+  const order = {
+    id: Date.now(),
+    createdAt: new Date().toISOString(),
+    itemsCount: cart.reduce((sum, item) => sum + item.qty, 0),
+    total,
+  };
+  if (!orders[currentUser.email]) orders[currentUser.email] = [];
+  orders[currentUser.email].push(order);
+  saveOrders();
+  showToast('Спасибо! Заказ оформлен.');
+  cart = [];
+  saveCart();
+  updateBadges();
+  renderCart();
+  renderOrders();
+};
+
+document.querySelectorAll('.add-cart-btn').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const box = btn.closest('.box');
+    if (!box) return;
+    addToCart(getProductFromBox(box));
+    btn.classList.add('added');
+    setTimeout(() => btn.classList.remove('added'), 600);
+  });
+});
+
+document.querySelectorAll('.favorite-btn').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const box = btn.closest('.box');
+    if (!box) return;
+    toggleWishlist(getProductFromBox(box));
+  });
+});
+
+window.onscroll = () => {
+  searchForm.classList.remove('active');
+
+  if (window.scrollY > 80) {
+    document.querySelector('.header .header-2').classList.add('active');
+  } else {
+    document.querySelector('.header .header-2').classList.remove('active');
+  }
+};
+
+window.onload = () => {
+  if (window.scrollY > 80) {
+    document.querySelector('.header .header-2').classList.add('active');
+  } else {
+    document.querySelector('.header .header-2').classList.remove('active');
+  }
+
+  setupSidePanels();
+  setupAuthForms();
+  setAuthUI();
+  initCatalogAndSearch();
+  if (typeof initReviews === 'function') initReviews();
+  updateBadges();
+  renderCart();
+  renderWishlist();
+  syncFavoriteButtons();
+  fadeOut();
+};
+
+function loader() {
+  document.querySelector('.loader-container').classList.add('active');
+}
+
+function fadeOut() {
+  setTimeout(loader, 4000);
+}
+
+var swiper = new Swiper('.books-slider', {
+  loop: true,
+  centeredSlides: true,
+  autoplay: {
+    delay: 9500,
+    disableOnInteraction: false,
+  },
+  breakpoints: {
+    0: { slidesPerView: 1 },
+    768: { slidesPerView: 2 },
+    1024: { slidesPerView: 3 },
+  },
+});
+
+var swiper = new Swiper('.featured-slider', {
+  spaceBetween: 10,
+  loop: true,
+  centeredSlides: true,
+  autoplay: {
+    delay: 9500,
+    disableOnInteraction: false,
+  },
+  navigation: {
+    nextEl: '.swiper-button-next',
+    prevEl: '.swiper-button-prev',
+  },
+  breakpoints: {
+    0: { slidesPerView: 1 },
+    450: { slidesPerView: 2 },
+    768: { slidesPerView: 3 },
+    1024: { slidesPerView: 4 },
+  },
+});
+
+document.querySelectorAll('.arrivals-slider').forEach((el) => {
+  new Swiper(el, {
+    spaceBetween: 10,
+    loop: true,
+    centeredSlides: true,
+    autoplay: {
+      delay: 9500,
+      disableOnInteraction: false,
+    },
+    breakpoints: {
+      0: { slidesPerView: 1 },
+      768: { slidesPerView: 2 },
+      1024: { slidesPerView: 3 },
+    },
+  });
+});
+
+var swiper = new Swiper('.blogs-slider', {
+  spaceBetween: 10,
+  grabCursor: true,
+  loop: true,
+  centeredSlides: true,
+  autoplay: {
+    delay: 9500,
+    disableOnInteraction: false,
+  },
+  breakpoints: {
+    0: { slidesPerView: 1 },
+    768: { slidesPerView: 2 },
+    1024: { slidesPerView: 3 },
+  },
+});
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+const root = __dirname;
+const port = 8080;
+const types = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
+  '.svg': 'image/svg+xml',
+};
+
+const PID_FILE = path.join(__dirname, '.bookstore-server.pid');
+
+const server = http.createServer((req, res) => {
+  let urlPath = decodeURIComponent(req.url.split('?')[0]);
+  if (urlPath === '/') urlPath = '/index.html';
+
+  const filePath = path.normalize(path.join(root, urlPath));
+  if (!filePath.startsWith(root)) {
+    res.writeHead(403);
+    res.end('Forbidden');
+    return;
+  }
+
+  fs.readFile(filePath, (err, data) => {
+    if (err) {
+      res.writeHead(404);
+      res.end('Not found');
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': types[path.extname(filePath)] || 'text/plain' });
+    res.end(data);
+  });
+});
+
+function startServer() {
+  server.listen(port, '127.0.0.1', () => {
+    try {
+      fs.writeFileSync(PID_FILE, String(process.pid));
+    } catch (_) {}
+    console.log(`Book Store: http://localhost:${port}`);
+  });
+}
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.log(`Порт ${port} уже занят — сервер, вероятно, уже запущен.`);
+    process.exit(0);
+  }
+  console.error(err);
+  process.exit(1);
+});
+
+startServer();
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$port = 8080
+
+$mime = @{
+  '.html' = 'text/html; charset=utf-8'
+  '.css'  = 'text/css; charset=utf-8'
+  '.js'   = 'application/javascript; charset=utf-8'
+  '.json' = 'application/json; charset=utf-8'
+  '.png'  = 'image/png'
+  '.jpg'  = 'image/jpeg'
+  '.jpeg' = 'image/jpeg'
+  '.gif'  = 'image/gif'
+  '.webp' = 'image/webp'
+  '.ico'  = 'image/x-icon'
+  '.woff' = 'font/woff'
+  '.woff2'= 'font/woff2'
+  '.ttf'  = 'font/ttf'
+  '.svg'  = 'image/svg+xml'
+}
+
+$listener = New-Object System.Net.HttpListener
+$listener.Prefixes.Add("http://127.0.0.1:${port}/")
+$listener.Start()
+
+while ($listener.IsListening) {
+  $context = $listener.GetContext()
+  $request = $context.Request
+  $response = $context.Response
+
+  try {
+    $urlPath = [Uri]::UnescapeDataString($request.Url.AbsolutePath)
+    if ($urlPath -eq '/') { $urlPath = '/index.html' }
+
+    $relative = $urlPath.TrimStart('/').Replace('/', [IO.Path]::DirectorySeparatorChar)
+    $filePath = [IO.Path]::GetFullPath((Join-Path $root $relative))
+
+    if (-not $filePath.StartsWith($root, [StringComparison]::OrdinalIgnoreCase)) {
+      $response.StatusCode = 403
+      $buffer = [Text.Encoding]::UTF8.GetBytes('Forbidden')
+      $response.OutputStream.Write($buffer, 0, $buffer.Length)
+      $response.Close()
+      continue
+    }
+
+    if (-not (Test-Path $filePath -PathType Leaf)) {
+      $response.StatusCode = 404
+      $buffer = [Text.Encoding]::UTF8.GetBytes('Not found')
+      $response.OutputStream.Write($buffer, 0, $buffer.Length)
+      $response.Close()
+      continue
+    }
+
+    $ext = [IO.Path]::GetExtension($filePath).ToLowerInvariant()
+    $contentType = $mime[$ext]
+    if ($contentType) { $response.ContentType = $contentType }
+
+    $bytes = [IO.File]::ReadAllBytes($filePath)
+    $response.StatusCode = 200
+    $response.ContentLength64 = $bytes.Length
+    $response.OutputStream.Write($bytes, 0, $bytes.Length)
+  }
+  catch {
+    $response.StatusCode = 500
+    $buffer = [Text.Encoding]::UTF8.GetBytes('Server error')
+    $response.OutputStream.Write($buffer, 0, $buffer.Length)
+  }
+  finally {
+    $response.Close()
+  }
+}
+
+@echo off
+pushd "%~dp0"
+
+netstat -ano 2>nul | findstr /R /C:":8080 .*LISTENING" >nul
+if %errorlevel%==0 exit /b 0
+
+set "NODE="
+where node >nul 2>&1 && set "NODE=node"
+if not defined NODE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE=%ProgramFiles%\nodejs\node.exe"
+if not defined NODE if exist "%ProgramFiles%\cursor\resources\app\resources\helpers\node.exe" set "NODE=%ProgramFiles%\cursor\resources\app\resources\helpers\node.exe"
+
+if defined NODE (
+  start "" /min "%NODE%" "%CD%\server.js"
+  exit /b 0
+)
+
+start "" /min powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "%CD%\server.ps1"
+exit /b 0
+
+Set fso = CreateObject("Scripting.FileSystemObject")
+Set shell = CreateObject("WScript.Shell")
+siteDir = fso.GetParentFolderName(WScript.ScriptFullName)
+shell.Run """" & siteDir & "\start-bookstore.bat""", 0, False
+
+:root{
+    --green:#27ae60;
+    --dark-color:#219150;
+    --black:#444;
+    --light-color:#666;
+    --border:.1rem solid rgba(0,0,0,.1);
+    --border-hover:.1rem solid var(--black);
+    --box-shadow:0 .5rem 1rem rgba(0,0,0,.1);
+}
+
+*{
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    margin:0; padding:0;
+    box-sizing: border-box;
+    outline: none; border:none;
+    text-decoration: none;
+    text-transform: capitalize;
+    transition:all .2s linear;
+    transition:width none;
+}
+
+html{
+    font-size: 62.5%;
+    overflow-x: hidden;
+    scroll-padding-top: 5rem;
+    scroll-behavior: smooth;
+}
+
+body{
+    background: linear-gradient(160deg, #e8f5e9 0%, #fff8e1 35%, #e8eaf6 70%, #f3e5f5 100%);
+    background-attachment: fixed;
+    min-height: 100vh;
+}
+
+html::-webkit-scrollbar{
+    width:1rem;
+}
+
+html::-webkit-scrollbar-track{
+    background:transparent;
+}
+
+html::-webkit-scrollbar-thumb{
+    background:var(--black);
+}
+
+section{
+    padding:5rem 9%;
+}
+
+.heading{
+    text-align: center;
+    margin-bottom: 2rem;
+    position: relative;
+}
+
+.heading::before{
+    content: '';
+    position: absolute;
+    top:50%; left:0;
+    transform: translateY(-50%);
+    width: 100%;
+    height:.01rem;
+    background: rgba(0,0,0,.1);
+    z-index: -1;
+}
+
+.heading span{
+    font-size: 3rem;
+    padding:.5rem 2rem;
+    color:var(--black);
+    background: rgba(255,255,255,.95);
+    border:var(--border);
+}
+
+.btn{
+    margin-top: 1rem;
+    display:inline-block;
+    padding:.9rem 3rem;
+    border-radius: .5rem;
+    color:#fff;
+    background:var(--green);
+    font-size: 1.7rem;
+    cursor: pointer;
+    font-weight: 500;
+}
+
+.btn:hover{
+    background:var(--dark-color);
+}
+
+.auth-only-link,
+.auth-only-section{
+    display: none;
+}
+
+.header .header-1{
+    background:#fff;
+    padding:1.5rem 9%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.header .header-1 .logo{
+    font-size: 2.5rem;
+    font-weight: bolder;
+    color:var(--black);
+}
+
+.header .header-1 .logo i{
+    color:var(--green);
+}
+
+.header .header-1 .search-form{
+    width:50rem;
+    height:5rem;
+    border:var(--border);
+    overflow: hidden;
+    background:#fff;
+    display:flex;
+    align-items: center;
+    border-radius: .5rem;
+}
+
+.header .header-1 .search-form input{
+    font-size: 1.6rem;
+    padding:0 1.2rem;
+    height:100%;
+    width:100%;
+    text-transform: none;
+    color:var(--black);
+}
+
+.header .header-1 .search-form label{
+    font-size: 2.5rem;
+    padding-right: 1.5rem;
+    color:var(--black);
+    cursor: pointer;
+}
+
+.header .header-1 .search-form label:hover{
+    color:var(--green);
+}
+
+.header .header-1 .icons div,
+.header .header-1 .icons a{
+    font-size: 2.5rem;
+    margin-left: 1.5rem;
+    color:var(--black);
+    cursor: pointer;
+}
+
+.header .header-1 .icons div:hover,
+.header .header-1 .icons a:hover{
+    color:var(--green);
+}
+
+#search-btn{
+    display: none;
+}
+
+.header .header-2{
+    background:var(--green);
+}
+
+.header .header-2 .navbar{
+    text-align: center;
+}
+
+.header .header-2 .navbar a{
+    color:#fff;
+    display: inline-block;
+    padding:1.2rem;
+    font-size: 1.7rem;
+}
+
+.header .header-2 .navbar a:hover{
+    background:var(--dark-color);
+}
+
+.header .header-2.active{
+    position:fixed;
+    top:0; left:0; right:0;
+    z-index: 1000;
+
+}
+
+.bottom-navbar{
+    text-align: center;
+    background:var(--green);
+    position: fixed;
+    bottom:0; left:0; right:0;
+    z-index: 1000;
+    display: none;
+}
+
+.bottom-navbar a{
+    font-size: 2.5rem;
+    padding:2rem;
+    color:#fff;
+}
+
+.bottom-navbar a:hover{
+    background:var(--dark-color);
+}
+
+.login-form-container{
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background:rgba(255,255,255,.9);
+    position:fixed;
+    top:0; right:-105%;
+    z-index: 10000;
+    height:100%;
+    width:100%;
+}
+
+.login-form-container.active{
+    right:0;
+}
+
+.login-form-container form{
+    background:#fff;
+    border:var(--border);
+    width:40rem;
+    padding:2rem;
+    box-shadow: var(--box-shadow);
+    border-radius: .5rem;
+    margin:2rem;
+}
+
+.login-form-container form h3{
+    font-size: 2.5rem;
+    text-transform: uppercase;
+    color:var(--black);
+    text-align: center;
+}
+
+.login-form-container form span{
+    display: block;
+    font-size: 1.5rem;
+    padding-top: 1rem;
+}
+
+.login-form-container form .box{
+    width: 100%;
+    margin:.7rem 0;
+    font-size: 1.6rem;
+    border:var(--border);
+    border-radius: .5rem;
+    padding:1rem 1.2rem;
+    color:var(--black);
+    text-transform: none;
+}
+
+.login-form-container form .checkbox{
+    display:flex;
+    align-items: center;
+    gap:.5rem;
+    padding:1rem 0;
+}
+
+.login-form-container form .checkbox label{
+    font-size: 1.5rem;
+    color:var(--light-color);
+    cursor: pointer;
+}
+
+.login-form-container form .btn{
+    text-align: center;
+    width:100%;
+    margin:1.5rem 0;
+}
+
+.login-form-container form p{
+    padding-top: .8rem;
+    color:var(--light-color);
+    font-size: 1.5rem;
+}
+
+.login-form-container form p a{
+    color:var(--green);
+    text-decoration: underline;
+}
+
+.login-form-container .auth-close{
+    position: absolute;
+    top:1.5rem; right:2.5rem;
+    font-size: 3rem;
+    color:var(--black);
+    cursor: pointer;
+    background: transparent;
+    border: none;
+    z-index: 2;
+    line-height: 1;
+}
+
+.login-form-container .auth-close:hover{
+    color:var(--green);
+}
+
+.auth-form--hidden{
+    display: none;
+}
+
+.login-form-container form .checkbox label a{
+    color:var(--green);
+    text-decoration: underline;
+}
+
+/* consent modal */
+.consent-modal{
+    position: fixed;
+    inset: 0;
+    z-index: 10003;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity .3s ease, visibility .3s ease;
+}
+
+.consent-modal.active{
+    pointer-events: auto;
+    visibility: visible;
+    opacity: 1;
+}
+
+.consent-modal__backdrop{
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, .6);
+    backdrop-filter: blur(3px);
+}
+
+.consent-modal__box{
+    position: relative;
+    width: min(44rem, 100%);
+    background: #fff;
+    border-radius: 1rem;
+    padding: 2.5rem;
+    box-shadow: 0 1.5rem 4rem rgba(0,0,0,.2);
+    text-align: center;
+    transform: scale(.92);
+    transition: transform .3s ease;
+}
+
+.consent-modal.active .consent-modal__box{
+    transform: scale(1);
+}
+
+.consent-modal__box h3{
+    font-size: 2.2rem;
+    color: var(--black);
+    text-transform: uppercase;
+    margin-bottom: 1rem;
+}
+
+.consent-modal__text{
+    font-size: 1.5rem;
+    color: var(--light-color);
+    line-height: 1.6;
+    text-transform: none;
+    margin-bottom: 1.5rem;
+}
+
+.consent-modal__checkbox{
+    text-align: left;
+    background: #f4f9f4;
+    border: var(--border);
+    border-radius: .8rem;
+    padding: 1.2rem 1.5rem;
+    margin-bottom: 2rem;
+}
+
+.consent-modal__checkbox label{
+    font-size: 1.4rem;
+    line-height: 1.5;
+    text-transform: none;
+    cursor: pointer;
+}
+
+.consent-modal__checkbox label a{
+    color: var(--green);
+    font-weight: 500;
+}
+
+.consent-modal__checkbox label a:hover{
+    text-decoration: underline;
+}
+
+.consent-ok-btn{
+    width: 100%;
+    margin: 0;
+    opacity: .45;
+    cursor: not-allowed;
+    filter: grayscale(.4);
+    box-shadow: none;
+}
+
+.consent-ok-btn:disabled{
+    background: #aaa;
+}
+
+.consent-ok-btn.ready{
+    opacity: 1;
+    cursor: pointer;
+    filter: none;
+    background: var(--green);
+    box-shadow: 0 .4rem 1.2rem rgba(39, 174, 96, .45);
+}
+
+.consent-ok-btn.ready:hover{
+    background: var(--dark-color);
+    transform: translateY(-.1rem);
+}
+
+.home{
+    background: linear-gradient(135deg, #e8f5e9 0%, #c8e6c9 45%, #a5d6a7 100%);
+    background-size: cover;
+    background-position: center;
+}
+
+.home .row{
+    display:flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap:1.5rem;
+}
+
+.home .row .content{
+    flex:1 1 42rem;
+}
+
+.home .row .books-slider{
+    flex:1 1 42rem;
+    text-align: center;
+    margin-top: 2rem;
+}
+
+.home .row .books-slider a img{
+    height: 25rem;
+}
+
+.home .row .books-slider a:hover img{
+    transform: scale(.9);
+}
+
+.home .row .books-slider .swiper-wrapper{
+    padding-bottom: 1rem;
+}
+
+.home .row .content h3{
+    color:var(--black);
+    font-size: 4.5rem;
+}
+
+.home .row .content p{
+    color:var(--light-color);
+    font-size: 1.4rem;
+    line-height: 2;
+    padding:1rem 0;
+}
+
+.icons-container{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(25rem, 1fr));
+    gap:1.5rem;
+    background: rgba(255,255,255,.7);
+    border-radius: 1.5rem;
+    padding: 2rem;
+}
+
+.icons-container .icons{
+    display: flex;
+    align-items: center;
+    gap:1.5rem;
+    padding:2rem 0;
+}
+
+.icons-container .icons i{
+    font-size: 3.5rem;
+    color:var(--green);
+}
+
+.icons-container .icons h3{
+    font-size: 2.2rem;
+    color:var(--black);
+    padding-bottom: .5rem;
+}
+
+.icons-container .icons p{
+    font-size: 1.4rem;
+    color:var(--light-color);
+}
+
+.featured .featured-slider .box{
+    margin:2rem 0;
+    position: relative;
+    overflow: hidden;
+    border:var(--border);
+    text-align: center;
+}
+
+.featured .featured-slider .box:hover{
+    border:var(--border-hover);
+}
+
+.featured .featured-slider .box .image{
+    padding:1rem;
+    background: linear-gradient(15deg, #eee 30%, #fff 30.1%);
+}
+
+.featured .featured-slider .box:hover .image{
+    transform: translateY(6rem);
+}
+
+.featured .featured-slider .box .image img{
+    height: 25rem;
+}
+
+.featured .featured-slider .box .icons{
+    border-bottom: var(--border-hover);
+    position: absolute;
+    top:0; left:0; right: 0;
+    background: #fff;
+    z-index: 1;
+    transform: translateY(-105%);
+}
+
+.featured .featured-slider .box:hover .icons{
+    transform: translateY(0%);
+}
+
+.featured .featured-slider .box .icons a,
+.featured .featured-slider .box .icons button{
+    color:var(--black);
+    font-size: 2.2rem;
+    padding:1.3rem 1.5rem;
+    background: transparent;
+    cursor: pointer;
+}
+
+.featured .featured-slider .box .icons a:hover,
+.featured .featured-slider .box .icons button:hover{
+    background:var(--green);
+    color:#fff;
+}
+
+.featured .featured-slider .box .icons button.favorite-btn.active{
+    color:#e74c3c;
+}
+
+.featured .featured-slider .box .content{
+    background:#eee;
+    padding:1.5rem;
+}
+
+.featured .featured-slider .box .content h3{
+    font-size: 2rem;
+    color:var(--black);
+}
+
+.featured .featured-slider .box .content .price{
+    font-size: 2.2rem;
+    color:var(--black);
+    padding-top: 1rem;
+}
+
+.featured .featured-slider .box .content .price span{
+    font-size: 1.5rem;
+    color:var(--light-color);
+    text-decoration: line-through;
+}
+
+.swiper-button-next,
+.swiper-button-prev{
+    border:var(--border-hover);
+    height:4rem;
+    width:4rem;
+    color:var(--black);
+    background: #fff;
+}
+
+.swiper-button-next::after,
+.swiper-button-prev::after{
+    font-size: 2rem;
+}
+
+.swiper-button-next:hover,
+.swiper-button-prev:hover{
+    background: var(--black);
+    color:#fff;
+}
+
+.newsletter{
+    background: linear-gradient(135deg, var(--green) 0%, var(--dark-color) 100%);
+    background-size: cover;
+    background-position: center;
+}
+
+.newsletter form{
+    max-width: 45rem;
+    margin-left: auto;
+    text-align: center;
+    padding:5rem 0;
+}
+
+.newsletter form h3{
+    font-size: 2.2rem;
+    color:#fff;
+    padding-bottom: .7rem;
+    font-weight: normal;
+}
+
+.newsletter form .box{
+    width: 100%;
+    margin: .7rem 0;
+    padding:1rem 1.2rem;
+    font-size: 1.6rem;
+    color:var(--black);
+    border-radius: .5rem;
+    text-transform: none;
+}
+
+.arrivals .arrivals-slider .box{
+    display: flex;
+    align-items:center;
+    gap:1.5rem;
+    padding:2rem 1rem;
+    border:var(--border);
+    margin:1rem 0;
+}
+
+.arrivals .arrivals-slider .box:hover{
+    border:var(--border-hover);
+}
+
+.arrivals .arrivals-slider .box .image img{
+    height:15rem;
+}
+
+.arrivals .arrivals-slider .box .content h3{
+    font-size: 2rem;
+    color:var(--black);
+}
+
+.arrivals .arrivals-slider .box .content .price{
+    font-size: 2.2rem;
+    color:var(--black);
+    padding-bottom: .5rem;
+}
+
+.arrivals .arrivals-slider .box .content .price span{
+    font-size: 1.5rem;
+    color:var(--light-color);
+    text-decoration: line-through;
+}
+
+.arrivals .arrivals-slider .box .content .stars i{
+    font-size: 1.5rem;
+    color:var(--green);
+}
+
+.deal{
+    background: rgba(255,255,255,.8);
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap:1.5rem;
+}
+
+.deal .content{
+    flex:1 1 42rem;
+}
+
+.deal .image{
+    flex:1 1 42rem;
+}
+
+.deal .image img{
+    width: 100%;
+}
+
+.deal .content h3{
+    color:var(--green);
+    font-size: 2.5rem;
+    padding-bottom: .5rem;
+}
+
+.deal .content h1{
+    color:var(--black);
+    font-size: 4rem;
+}
+
+.deal .content p{
+    padding:1rem 0;
+    color:var(--light-color);
+    font-size: 1.4rem;
+    line-height: 2;
+}
+
+.reviews .reviews-slider .box{
+    border:var(--border);
+    padding:2rem;
+    text-align: center;
+    margin:2rem 0;
+}
+
+.reviews .reviews-slider .box:hover{
+    border:var(--border-hover);
+}
+
+.reviews .reviews-slider .box img{
+    height:7rem;
+    width:7rem;
+    border-radius: 50%;
+    object-fit: cover;
+}
+
+.reviews .reviews-slider .box h3{
+    color:var(--black);
+    font-size: 2.2rem;
+    padding:.5rem 0;
+}
+
+.reviews .reviews-slider .box p{
+    color:var(--light-color);
+    font-size: 1.4rem;
+    padding:1rem 0;
+    line-height: 2;
+}
+
+.reviews .reviews-slider .box .stars{
+    padding-top: .5rem;
+}
+
+.reviews .reviews-slider .box .stars i{
+    font-size: 1.7rem;
+    color:var(--green);
+}
+
+.reviews .reviews-slider .box .review-date{
+    display: block;
+    margin-top: .8rem;
+    font-size: 1.2rem;
+    color: var(--light-color);
+}
+
+.reviews-section-hint,
+.reviews-empty{
+    text-align: center;
+    font-size: 1.6rem;
+    color: var(--light-color);
+    max-width: 70rem;
+    margin: 0 auto 2rem;
+    padding: 0 2rem;
+}
+
+.reviews-empty{
+    background: rgba(255,255,255,.6);
+    border-radius: .8rem;
+    padding: 2rem;
+    border: var(--border);
+}
+
+.user-panel__section-title{
+    font-size: 1.6rem;
+    text-transform: capitalize;
+    color: var(--black);
+    margin: 2rem 0 1rem;
+    padding-top: 1.5rem;
+    border-top: var(--border);
+}
+
+.user-site-review-block{
+    margin-top: .5rem;
+    display: none;
+}
+
+.review-login-hint{
+    font-size: 1.4rem;
+    color: var(--light-color);
+    text-align: center;
+    padding: 1rem 0;
+}
+
+.review-form__label{
+    display: block;
+    font-size: 1.4rem;
+    color: var(--light-color);
+    margin-bottom: .6rem;
+    text-transform: capitalize;
+}
+
+.review-form__textarea{
+    width: 100%;
+    margin-bottom: 1rem;
+    resize: vertical;
+    min-height: 8rem;
+}
+
+.review-form__submit{
+    width: 100%;
+    margin-top: .5rem;
+}
+
+.review-form__hint{
+    font-size: 1.2rem;
+    color: var(--light-color);
+    margin-top: 1rem;
+    line-height: 1.5;
+}
+
+.star-rating-input{
+    display: flex;
+    gap: .4rem;
+    margin-bottom: 1.2rem;
+}
+
+.star-rating-input__star{
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    font-size: 2.2rem;
+    color: #ccc;
+    line-height: 1;
+}
+
+.star-rating-input__star.active,
+.star-rating-input__star:hover{
+    color: #f1c40f;
+}
+
+.review-form-wrap{
+    display: none;
+}
+
+.book-detail-reviews{
+    margin-top: 2rem;
+    padding-top: 2rem;
+    border-top: var(--border);
+    max-height: 28rem;
+    overflow-y: auto;
+}
+
+.book-detail-reviews__title{
+    font-size: 1.8rem;
+    text-transform: capitalize;
+    margin-bottom: 1.2rem;
+    color: var(--black);
+}
+
+.book-reviews-list{
+    margin-bottom: 1.5rem;
+}
+
+.reviews-list-empty{
+    font-size: 1.4rem;
+    color: var(--light-color);
+    margin-bottom: 1rem;
+}
+
+.review-card{
+    background: #f1f5f1;
+    border-radius: .6rem;
+    padding: 1.2rem 1.4rem;
+    margin-bottom: 1rem;
+    border: var(--border);
+}
+
+.review-card__head{
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: .6rem;
+    flex-wrap: wrap;
+}
+
+.review-card__head strong{
+    font-size: 1.5rem;
+    color: var(--black);
+}
+
+.review-card__head .stars i{
+    font-size: 1.3rem;
+    color: #f1c40f;
+}
+
+.review-card p{
+    font-size: 1.4rem;
+    line-height: 1.6;
+    color: var(--light-color);
+    margin-bottom: .5rem;
+}
+
+.review-card small{
+    font-size: 1.2rem;
+    color: #999;
+}
+
+.book-detail-modal__info{
+    max-height: 85vh;
+    overflow-y: auto;
+}
+
+.blogs .blogs-slider .box{
+    margin:2rem 0;
+    border:var(--border);
+}
+
+.blogs .blogs-slider .box:hover{
+    border:var(--border-hover);
+}
+
+.blogs .blogs-slider .box .image{
+    height: 25rem;
+    width: 100%;
+    overflow: hidden;
+}
+
+.blogs .blogs-slider .box .image img{
+    height: 100%;
+    width: 100%;
+    object-fit: cover;
+}
+
+.blogs .blogs-slider .box:hover .image img{
+    transform: scale(1.1);
+}
+
+.blogs .blogs-slider .box .content{
+    padding:1.5rem;
+}
+
+.blogs .blogs-slider .box .content h3{
+    font-size: 2.2rem;
+    color:var(--black);
+}
+
+.blogs .blogs-slider .box .content p{
+    font-size: 1.4rem;
+    color:var(--light-color);
+    padding:1rem 0;
+    line-height: 2;
+}
+
+.footer .box-container{
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(25rem, 1fr));
+    gap:1.5rem;
+}
+
+.footer .box-container .box h3{
+    font-size: 2.2rem;
+    color:var(--black);
+    padding:1rem 0;
+}
+
+.footer .box-container .box a{
+    display: block;
+    font-size: 1.4rem;
+    color:var(--light-color);
+    padding:1rem 0;
+}
+
+.footer .box-container .box a i{
+    color:var(--green);
+    padding-right: .5rem;
+}
+
+.footer .box-container .box a:hover i{
+    padding-right: 2rem;
+}
+
+.footer .box-container .box .map{
+    width:100%;
+}
+
+.footer .share{
+    padding:1rem 0;
+    text-align: center;
+}
+
+.footer .share a{
+    height: 5rem;
+    width: 5rem;
+    line-height: 5rem;
+    font-size: 2rem;
+    color:#fff;
+    background:var(--green);
+    margin:0 .3rem;
+    border-radius: 50%; 
+}
+
+.footer .share a:hover{
+    background:var(--black);
+}
+
+.footer .credit{
+    border-top: var(--border);
+    margin-top: 2rem;
+    padding:0 1rem;
+    padding-top: 2.5rem;
+    font-size: 2rem;
+    color:var(--light-color);
+    text-align: center;
+}
+
+.footer .credit span{
+    color:var(--green);
+}
+
+.loader-container{
+    position: fixed;
+    top:0; left: 0;
+    height:100%;
+    width: 100%;
+    z-index: 10000;
+    background:#f7f7f7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.loader-container.active{
+    display: none;
+}
+
+.loader-container img{
+    height:10rem;
+}
+
+.loader-spinner{
+    width: 6rem;
+    height: 6rem;
+    border: .5rem solid rgba(39, 174, 96, .2);
+    border-top-color: var(--green);
+    border-radius: 50%;
+    animation: loader-spin .8s linear infinite;
+}
+
+@keyframes loader-spin{
+    to{ transform: rotate(360deg); }
+}
+
+.catalog{
+    background: rgba(255,255,255,.75);
+    border-radius: 1.5rem;
+    margin: 2rem 4%;
+    box-shadow: var(--box-shadow);
+}
+
+.catalog .catalog-slider{
+    padding: 1rem 0 4rem;
+}
+
+.catalog .catalog-slider .swiper-slide.box{
+    height: auto;
+    border: var(--border);
+    text-align: center;
+    padding: 1.5rem;
+    background: #fff;
+    border-radius: .8rem;
+    transition: transform .2s ease, box-shadow .2s ease;
+}
+
+.catalog .catalog-slider .swiper-slide.box:hover{
+    transform: translateY(-.3rem);
+    box-shadow: var(--box-shadow);
+    border: var(--border-hover);
+}
+
+.catalog .catalog-slider .box .image img{
+    height: 18rem;
+    object-fit: contain;
+}
+
+.catalog .catalog-slider .box .content h3{
+    font-size: 1.8rem;
+    color: var(--black);
+    padding: .8rem 0 .3rem;
+    line-height: 1.3;
+    min-height: 4.5rem;
+}
+
+.catalog .catalog-slider .box .content .author{
+    font-size: 1.3rem;
+    color: var(--light-color);
+    text-transform: none;
+    margin-bottom: .5rem;
+}
+
+.catalog .catalog-slider .box .content .favorite-btn{
+    display: block;
+    margin: .8rem auto 0;
+    font-size: 2.2rem;
+    color: var(--light-color);
+    background: transparent;
+    cursor: pointer;
+}
+
+.catalog .catalog-slider .box .content .favorite-btn.active{
+    color: #e74c3c;
+}
+
+.catalog .catalog-slider .box .content .add-cart-btn{
+    width: 100%;
+    margin-top: .8rem;
+}
+
+.catalog .catalog-slider .catalog-next,
+.catalog .catalog-slider .catalog-prev{
+    color: var(--green);
+}
+
+.catalog .catalog-slider .catalog-pagination{
+    bottom: 0;
+}
+
+.catalog .catalog-slider .catalog-pagination .swiper-pagination-bullet{
+    background: var(--green);
+    opacity: .35;
+}
+
+.catalog .catalog-slider .catalog-pagination .swiper-pagination-bullet-active{
+    opacity: 1;
+}
+
+.featured,
+.arrivals,
+.reviews,
+.blogs{
+    background: rgba(255,255,255,.75);
+    border-radius: 1.5rem;
+    margin: 2rem 4%;
+    box-shadow: var(--box-shadow);
+}
+
+.footer{
+    background: rgba(34,34,34,.92);
+    margin: 2rem 4%;
+    border-radius: 1.5rem;
+}
+
+.arrivals .arrivals-slider .box .content .favorite-btn{
+    display: inline-block;
+    margin-top: .8rem;
+    font-size: 2rem;
+    color: var(--light-color);
+    background: transparent;
+    cursor: pointer;
+}
+
+.arrivals .arrivals-slider .box .content .favorite-btn.active{
+    color: #e74c3c;
+}
+
+.arrivals .arrivals-slider .box .content .add-cart-btn{
+    margin-top: .8rem;
+    width: 100%;
+}
+
+.header .header-1 .icons .icon-btn{
+    position: relative;
+}
+
+.header .header-1 .icons .badge{
+    position: absolute;
+    top: -.5rem;
+    right: -.8rem;
+    min-width: 1.8rem;
+    height: 1.8rem;
+    line-height: 1.8rem;
+    font-size: 1rem;
+    text-align: center;
+    background: #e74c3c;
+    color: #fff;
+    border-radius: 50%;
+    font-weight: 600;
+    display: none;
+}
+
+.header .header-1 .icons .badge.show{
+    display: block;
+}
+
+/* side panels: cart & wishlist */
+.side-panel{
+    position: fixed;
+    inset: 0;
+    z-index: 10001;
+    pointer-events: none;
+    visibility: hidden;
+}
+
+.side-panel.active{
+    pointer-events: auto;
+    visibility: visible;
+}
+
+.side-panel__backdrop{
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, .55);
+    backdrop-filter: blur(4px);
+    opacity: 0;
+    transition: opacity .35s ease;
+}
+
+.side-panel.active .side-panel__backdrop{
+    opacity: 1;
+}
+
+.side-panel__drawer{
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    width: min(42rem, 100%);
+    max-width: 100%;
+    background: #f8faf8;
+    display: flex;
+    flex-direction: column;
+    box-shadow: -1rem 0 3rem rgba(0,0,0,.18);
+    transform: translateX(100%);
+    transition: transform .35s cubic-bezier(.4, 0, .2, 1);
+}
+
+.side-panel.active .side-panel__drawer{
+    transform: translateX(0);
+}
+
+.side-panel__header{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2rem 2rem 1.5rem;
+    flex-shrink: 0;
+}
+
+.cart-header{
+    background: linear-gradient(135deg, var(--green) 0%, var(--dark-color) 100%);
+    color: #fff;
+}
+
+.wishlist-header{
+    background: linear-gradient(135deg, #e74c3c 0%, #c0392b 100%);
+    color: #fff;
+}
+
+.user-header{
+    background: linear-gradient(135deg, #2c3e50 0%, var(--dark-color) 100%);
+    color: #fff;
+}
+
+.header .header-1 .icons .user-menu-trigger{
+    font-size: 2.4rem;
+}
+
+.user-panel__body{
+    padding: 2rem;
+}
+
+.user-profile-card{
+    background: #fff;
+    border-radius: .8rem;
+    padding: 1.8rem 2rem;
+    margin-bottom: 2rem;
+    box-shadow: var(--box-shadow);
+    border: var(--border);
+}
+
+.user-profile-card p{
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    font-size: 1.6rem;
+    padding: .8rem 0;
+    border-bottom: var(--border);
+    color: var(--light-color);
+}
+
+.user-profile-card p:last-child{
+    border-bottom: none;
+}
+
+.user-profile-card span{
+    text-transform: capitalize;
+    flex-shrink: 0;
+}
+
+.user-profile-card strong{
+    color: var(--black);
+    font-weight: 600;
+    text-align: right;
+    word-break: break-word;
+}
+
+.user-menu-nav{
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.user-menu-link{
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    width: 100%;
+    padding: 1.4rem 1.8rem;
+    font-size: 1.7rem;
+    text-transform: capitalize;
+    color: var(--black);
+    background: #fff;
+    border: var(--border);
+    border-radius: .8rem;
+    cursor: pointer;
+    transition: .2s ease;
+    text-align: left;
+}
+
+.user-menu-link i{
+    width: 2.2rem;
+    color: var(--green);
+    font-size: 1.8rem;
+}
+
+.user-menu-link:hover{
+    background: var(--green);
+    color: #fff;
+    border-color: var(--green);
+}
+
+.user-menu-link:hover i{
+    color: #fff;
+}
+
+.user-menu-link--logout i{
+    color: #c0392b;
+}
+
+.user-menu-link--logout:hover{
+    background: #c0392b;
+    border-color: #c0392b;
+}
+
+.user-menu-link--logout:hover i{
+    color: #fff;
+}
+
+.side-panel__title{
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+}
+
+.side-panel__icon{
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 50%;
+    background: rgba(255,255,255,.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 2rem;
+}
+
+.side-panel__title h3{
+    font-size: 2.2rem;
+    text-transform: uppercase;
+    letter-spacing: .05rem;
+    margin: 0;
+}
+
+.side-panel__subtitle{
+    font-size: 1.3rem;
+    opacity: .85;
+    text-transform: none;
+    margin-top: .3rem;
+}
+
+.side-panel__close{
+    width: 4rem;
+    height: 4rem;
+    border-radius: 50%;
+    border: none;
+    background: rgba(255,255,255,.25);
+    color: #fff;
+    font-size: 2rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background .2s ease, transform .2s ease;
+}
+
+.side-panel__close:hover{
+    background: rgba(255,255,255,.4);
+    transform: scale(1.05);
+}
+
+.side-panel__body{
+    flex: 1;
+    overflow-y: auto;
+    padding: 1.5rem 2rem;
+}
+
+.panel-empty{
+    font-size: 1.6rem;
+    color: var(--light-color);
+    text-align: center;
+    padding: 4rem 2rem;
+    text-transform: none;
+    background: #fff;
+    border-radius: 1rem;
+    border: .2rem dashed rgba(0,0,0,.08);
+}
+
+.panel-item{
+    display: flex;
+    align-items: center;
+    gap: 1.2rem;
+    padding: 1.2rem;
+    margin-bottom: 1rem;
+    background: #fff;
+    border-radius: 1rem;
+    border: var(--border);
+    text-transform: none;
+    box-shadow: 0 .2rem .8rem rgba(0,0,0,.04);
+    transition: box-shadow .2s ease;
+}
+
+.panel-item:hover{
+    box-shadow: var(--box-shadow);
+}
+
+.panel-item img{
+    width: 5.5rem;
+    height: 7rem;
+    object-fit: contain;
+    background: #f1f5f1;
+    border-radius: .5rem;
+    padding: .3rem;
+}
+
+.panel-item .info{
+    flex: 1;
+    min-width: 0;
+}
+
+.panel-item .info h4{
+    font-size: 1.6rem;
+    color: var(--black);
+    margin-bottom: .4rem;
+    line-height: 1.3;
+}
+
+.panel-item .info .price{
+    font-size: 1.5rem;
+    color: var(--green);
+    font-weight: 600;
+}
+
+.wishlist-panel .panel-item .info .price{
+    color: #e74c3c;
+}
+
+.panel-item .panel-actions{
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    align-items: stretch;
+}
+
+.panel-item .qty-controls{
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    background: #f1f5f1;
+    border-radius: .5rem;
+    padding: .3rem;
+}
+
+.panel-item .qty-controls button{
+    width: 2.8rem;
+    height: 2.8rem;
+    background: var(--green);
+    color: #fff;
+    border-radius: .4rem;
+    font-size: 1.6rem;
+    cursor: pointer;
+    line-height: 1;
+}
+
+.panel-item .qty-controls span{
+    font-size: 1.5rem;
+    min-width: 2.2rem;
+    text-align: center;
+    font-weight: 600;
+}
+
+.panel-item .remove-btn{
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    background: #fee;
+    color: #e74c3c;
+    font-size: 1.4rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+}
+
+.panel-item .remove-btn:hover{
+    background: #e74c3c;
+    color: #fff;
+}
+
+.panel-item .add-cart-from-wish{
+    font-size: 1.2rem;
+    padding: .6rem 1rem;
+    background: var(--green);
+    color: #fff;
+    border-radius: .5rem;
+    cursor: pointer;
+    text-transform: none;
+    white-space: nowrap;
+}
+
+.panel-item .add-cart-from-wish:hover{
+    background: var(--dark-color);
+}
+
+.side-panel__footer{
+    flex-shrink: 0;
+    padding: 1.5rem 2rem 2rem;
+    background: #fff;
+    border-top: var(--border);
+    box-shadow: 0 -.5rem 1.5rem rgba(0,0,0,.06);
+}
+
+.cart-footer .cart-total{
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1.8rem;
+    color: var(--black);
+    text-transform: none;
+    margin-bottom: 1.2rem;
+    padding-bottom: 1.2rem;
+    border-bottom: var(--border);
+}
+
+.cart-footer .cart-total strong{
+    font-size: 2.4rem;
+    color: var(--green);
+}
+
+.cart-footer .checkout-btn{
+    width: 100%;
+    margin-top: 0;
+    font-size: 1.8rem;
+    padding: 1.1rem;
+}
+
+.toast{
+    position: fixed;
+    bottom: 3rem;
+    left: 50%;
+    transform: translateX(-50%) translateY(8rem);
+    background: var(--green);
+    color: #fff;
+    padding: 1.2rem 2.5rem;
+    border-radius: .5rem;
+    font-size: 1.6rem;
+    z-index: 10002;
+    opacity: 0;
+    transition: all .3s ease;
+    text-transform: none;
+    box-shadow: var(--box-shadow);
+}
+
+.toast.show{
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+}
+
+.add-cart-btn.added{
+    background: var(--dark-color);
+}
+
+/* search */
+.header .header-1 .search-form{
+    position: relative;
+}
+
+.search-results{
+    display: none;
+    position: absolute;
+    top: calc(100% + .5rem);
+    left: 0;
+    right: 0;
+    background: #fff;
+    border: var(--border);
+    border-radius: .8rem;
+    box-shadow: var(--box-shadow);
+    max-height: 36rem;
+    overflow-y: auto;
+    z-index: 1000;
+    text-transform: none;
+}
+
+.search-results.active{
+    display: block;
+}
+
+.search-results__empty{
+    padding: 1.5rem;
+    font-size: 1.4rem;
+    color: var(--light-color);
+    text-align: center;
+}
+
+.search-results__item{
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    padding: 1rem 1.2rem;
+    border: none;
+    border-bottom: var(--border);
+    background: #fff;
+    cursor: pointer;
+    text-align: left;
+}
+
+.search-results__item:hover{
+    background: #f4f9f4;
+}
+
+.search-results__item img{
+    width: 4rem;
+    height: 5rem;
+    object-fit: contain;
+}
+
+.search-results__item strong{
+    display: block;
+    font-size: 1.4rem;
+    color: var(--black);
+    text-transform: none;
+}
+
+.search-results__item small{
+    font-size: 1.2rem;
+    color: var(--light-color);
+}
+
+/* genre tags */
+.genre-tags{
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    justify-content: center;
+    margin: .5rem 0;
+}
+
+.genre-tag{
+    display: inline-block;
+    font-size: 1rem;
+    padding: .2rem .7rem;
+    border-radius: 2rem;
+    background: #e8f5e9;
+    color: var(--dark-color);
+    text-transform: none;
+}
+
+.wishlist-header ~ .side-panel__body .genre-tag,
+.book-detail-modal__genres .genre-tag{
+    background: rgba(39, 174, 96, .15);
+}
+
+/* catalog toolbar */
+.catalog-toolbar{
+    margin-bottom: 2rem;
+    padding: 1.5rem;
+    background: rgba(255,255,255,.85);
+    border-radius: 1rem;
+    border: var(--border);
+}
+
+.catalog-toolbar__label{
+    font-size: 1.6rem;
+    color: var(--black);
+    margin-bottom: 1rem;
+    text-transform: none;
+}
+
+.catalog-toolbar__label i{
+    color: var(--green);
+    margin-right: .5rem;
+}
+
+.genre-filters{
+    display: flex;
+    flex-wrap: wrap;
+    gap: .8rem;
+}
+
+.genre-filter{
+    padding: .6rem 1.4rem;
+    font-size: 1.3rem;
+    border-radius: 2rem;
+    border: var(--border);
+    background: #fff;
+    color: var(--black);
+    cursor: pointer;
+    text-transform: none;
+    transition: all .2s ease;
+}
+
+.genre-filter:hover,
+.genre-filter.active{
+    background: var(--green);
+    color: #fff;
+    border-color: var(--green);
+}
+
+.catalog-count{
+    margin-top: 1rem;
+    font-size: 1.4rem;
+    color: var(--light-color);
+    text-transform: none;
+}
+
+.catalog-empty{
+    display: none;
+    text-align: center;
+    font-size: 1.6rem;
+    color: var(--light-color);
+    padding: 2rem;
+    text-transform: none;
+}
+
+.catalog .catalog-slider .box .icons button.book-detail-btn{
+    color: var(--black);
+    font-size: 2.2rem;
+    padding: 1.3rem 1.5rem;
+    background: transparent;
+    cursor: pointer;
+}
+
+.catalog .catalog-slider .box .icons button.book-detail-btn:hover{
+    background: var(--green);
+    color: #fff;
+}
+
+.featured .featured-slider .box .icons button.book-detail-btn{
+    color: var(--black);
+    font-size: 2.2rem;
+    padding: 1.3rem 1.5rem;
+    background: transparent;
+    cursor: pointer;
+}
+
+.featured .featured-slider .box .icons button.book-detail-btn:hover{
+    background: var(--green);
+    color: #fff;
+}
+
+.arrivals .arrivals-slider .box{
+    cursor: pointer;
+}
+
+/* book detail modal */
+.book-detail-modal{
+    position: fixed;
+    inset: 0;
+    z-index: 10004;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transition: opacity .3s ease, visibility .3s ease;
+}
+
+.book-detail-modal.active{
+    pointer-events: auto;
+    visibility: visible;
+    opacity: 1;
+}
+
+.book-detail-modal__backdrop{
+    position: absolute;
+    inset: 0;
+    background: rgba(15, 23, 42, .65);
+    backdrop-filter: blur(4px);
+}
+
+.book-detail-modal__box{
+    position: relative;
+    width: min(90rem, 100%);
+    max-height: 90vh;
+    overflow-y: auto;
+    background: #fff;
+    border-radius: 1.2rem;
+    box-shadow: 0 2rem 5rem rgba(0,0,0,.25);
+    padding: 2.5rem;
+}
+
+.book-detail-modal__close{
+    position: absolute;
+    top: 1.5rem;
+    right: 1.5rem;
+    width: 4rem;
+    height: 4rem;
+    border: none;
+    border-radius: 50%;
+    background: #f1f5f1;
+    font-size: 2rem;
+    cursor: pointer;
+    z-index: 2;
+}
+
+.book-detail-modal__close:hover{
+    background: var(--green);
+    color: #fff;
+}
+
+.book-detail-modal__content{
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2.5rem;
+    align-items: flex-start;
+}
+
+.book-detail-modal__image{
+    flex: 1 1 28rem;
+    text-align: center;
+    background: #f8faf8;
+    border-radius: 1rem;
+    padding: 2rem;
+}
+
+.book-detail-modal__image img{
+    max-height: 32rem;
+    object-fit: contain;
+}
+
+.book-detail-modal__info{
+    flex: 1 1 32rem;
+    text-transform: none;
+}
+
+.book-detail-modal__genres{
+    margin-bottom: 1rem;
+}
+
+.book-detail-modal__info h3{
+    font-size: 2.8rem;
+    color: var(--black);
+    margin-bottom: .5rem;
+    line-height: 1.2;
+}
+
+.book-detail-modal__author{
+    font-size: 1.6rem;
+    color: var(--green);
+    margin-bottom: 1.5rem;
+}
+
+.book-detail-modal__description{
+    font-size: 1.5rem;
+    color: var(--light-color);
+    line-height: 1.8;
+    margin-bottom: 1.5rem;
+}
+
+.book-detail-modal__price{
+    font-size: 2.4rem;
+    color: var(--black);
+    font-weight: 600;
+    margin-bottom: 1.5rem;
+}
+
+.book-detail-modal__price span{
+    font-size: 1.6rem;
+    color: var(--light-color);
+    text-decoration: line-through;
+    margin-left: 1rem;
+    font-weight: 400;
+}
+
+.book-detail-modal__actions{
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.book-detail-modal__actions .btn{
+    flex: 1;
+    margin: 0;
+}
+
+.book-detail-modal__actions .favorite-btn{
+    font-size: 2.8rem;
+    color: var(--light-color);
+    background: #f1f5f1;
+    width: 5rem;
+    height: 5rem;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.book-detail-modal__actions .favorite-btn.active{
+    color: #e74c3c;
+    background: #fee;
+}
+
+.orders{
+    background: rgba(255,255,255,.75);
+    border-radius: 1.5rem;
+    margin: 2rem 4%;
+    box-shadow: var(--box-shadow);
+}
+
+.orders .orders-container{
+    max-width: 90rem;
+    margin: 0 auto;
+}
+
+.orders .orders-empty{
+    text-align: center;
+    font-size: 1.6rem;
+    color: var(--light-color);
+    padding: 2rem;
+    text-transform: none;
+}
+
+.orders .order-card{
+    background: #fff;
+    border: var(--border);
+    border-radius: 1rem;
+    padding: 1.6rem;
+    margin-bottom: 1.2rem;
+}
+
+.orders .order-card h4{
+    font-size: 1.7rem;
+    color: var(--black);
+}
+
+.orders .order-card p{
+    font-size: 1.4rem;
+    color: var(--light-color);
+    margin-top: .5rem;
+    text-transform: none;
+}
+
+.orders .order-card .total{
+    color: var(--green);
+    font-weight: 600;
+}
+
+
+
+
+
+
+
+
+
+
+/* media queries  */
+
+@media (max-width:991px){
+
+    html{
+        font-size: 55%;
+    }
+
+    .header .header-1{
+        padding:2rem;
+    }
+
+    section{
+        padding:3rem 2rem;
+    }
+
+}
+
+@media (max-width:768px){
+
+    .book-detail-modal__content{
+        flex-direction: column;
+    }
+
+    .book-detail-modal__image img{
+        max-height: 22rem;
+    }
+
+    .genre-filters{
+        gap: .5rem;
+    }
+
+    .genre-filter{
+        font-size: 1.2rem;
+        padding: .5rem 1rem;
+    }
+
+    html{
+        scroll-padding-top: 0;
+    }
+
+    body{
+        padding-bottom: 6rem;
+    }
+
+    .header .header-2{
+        display:none;
+    }
+
+    .bottom-navbar{
+        display: block;
+    }
+
+    #search-btn{
+        display: inline-block;
+    }
+
+    .header .header-1{
+        box-shadow: var(--box-shadow);
+        position: relative;
+    }
+
+    .header .header-1 .search-form{
+        position:absolute;
+        top:-115%; right:2rem;
+        width: 90%;
+        box-shadow: var(--box-shadow);
+    }
+
+    .header .header-1 .search-form.active{
+        top:115%;
+    }
+
+    .home .row .content{
+        text-align: center;
+    }
+
+    .home .row .content h3{
+        font-size: 3.5rem;
+    }
+
+    .newsletter{
+        background-position: right;
+    }
+
+    .newsletter form{
+        margin-left:0;
+        max-width: 100%;
+    }
+
+}
+
+@media (max-width:450px){
+
+    html{
+        font-size: 50%;
+    }
+
+}
+@echo off
+call "%~dp0BookStore.bat"
+
+19864
+const BOOKS = [
+  {
+    id: 'war-and-peace',
+    title: 'война и мир',
+    author: 'л. н. толстой',
+    image: 'image/war-and-peace.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['классика', 'исторический роман'],
+    description: 'Эпический роман о русском обществе эпохи наполеоновских войн. История любви, чести и поиска смысла жизни на фоне великих исторических событий.',
+  },
+  {
+    id: 'crime-punishment',
+    title: 'преступление и наказание',
+    author: 'ф. м. достоевский',
+    image: 'image/crime-punishment.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['классика', 'психологический роман'],
+    description: 'История студента Раскольникова, совершившего убийство и проходящего через мучительные размышления о морали, вине и искуплении.',
+  },
+  {
+    id: 'master-margarita',
+    title: 'мастер и маргарита',
+    author: 'м. а. булгаков',
+    image: 'image/master-margarita.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['классика', 'фантастика'],
+    description: 'Мистический роман о дьяволе, посетившем Москву, и трагической любви Мастера и Маргариты. Сатира, философия и вечная история добра и зла.',
+  },
+  {
+    id: 'harry-potter-1',
+    title: 'гарри поттер и философский камень',
+    author: 'дж. к. роулинг',
+    image: 'image/harry-potter-1.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['фантастика', 'приключения'],
+    description: 'Одиннадцатилетний Гарри узнаёт, что он волшебник, и отправляется в Хогвартс, где его ждут дружба, магия и первая встреча с тёмными силами.',
+  },
+  {
+    id: 'little-prince',
+    title: 'маленький принц',
+    author: 'антуан де сент-экзюпери',
+    image: 'image/little-prince.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['философия', 'сказка'],
+    description: 'Трогательная сказка для взрослых о маленьком принце с далёкой планеты, который учит видеть сердцем и ценить настоящую дружбу.',
+  },
+  {
+    id: '1984',
+    title: '1984',
+    author: 'джордж оруэлл',
+    image: 'image/1984.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['фантастика', 'антиутопия'],
+    description: 'Мрачный мир тотального контроля, где правда переписывается, а мысли подчинены Большому Брату. Классика политической фантастики.',
+  },
+  {
+    id: 'to-kill-mockingbird',
+    title: 'убить пересмешника',
+    author: 'харпер ли',
+    image: 'image/to-kill-mockingbird.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['классика', 'драма'],
+    description: 'История детства Скаут и её отца-адвоката, защищающего невиновного человека. Роман о справедливости, расизме и человеческом достоинстве.',
+  },
+  {
+    id: 'alchemist',
+    title: 'алхимик',
+    author: 'пауло коэльо',
+    image: 'image/alchemist.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['философия', 'приключения'],
+    description: 'Пастух Сантьяго отправляется за сокровищами и находит свой путь. Аллегория о мечтах, судьбе и смелости следовать зову сердца.',
+  },
+  {
+    id: 'three-musketeers',
+    title: 'три мушкетёра',
+    author: 'александр дюма',
+    image: 'image/three-musketeers.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['приключения', 'классика'],
+    description: 'Д’Артаньян и его верные друзья сражаются за честь королевы. Дуэли, интриги и неугасающий дух приключений.',
+  },
+  {
+    id: 'grapes-wrath',
+    title: 'гроздья гнева',
+    author: 'джон стейнбек',
+    image: 'image/grapes-wrath.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['классика', 'драма'],
+    description: 'Семья Джоуд вынуждена покинуть дом во время Великой депрессии. Мощная история о бедности, надежде и борьбе простых людей.',
+  },
+  {
+    id: 'anna-karenina',
+    title: 'анна каренина',
+    author: 'л. н. толстой',
+    image: 'image/anna-karenina.jpg',
+    price: 1490,
+    oldPrice: 1890,
+    genres: ['классика', 'роман'],
+    description: 'Трагическая любовь замужней Анны Карениной на фоне жизни русского дворянства. Роман о страсти, долге и неизбежности выбора.',
+  },
+  {
+    id: 'eugene-onegin',
+    title: 'евгений онегин',
+    author: 'а. с. пушкин',
+    image: 'image/eugene-onegin.jpg',
+    price: 990,
+    oldPrice: 1390,
+    genres: ['классика', 'поэзия'],
+    description: 'Роман в стихах о «лишнем человеке», не сумевшем ответить на искреннюю любовь Татьяны. Вершина русской литературы.',
+  },
+  {
+    id: 'fathers-sons',
+    title: 'отцы и дети',
+    author: 'и. с. тургенев',
+    image: 'image/fathers-sons.jpg',
+    price: 1190,
+    oldPrice: 1590,
+    genres: ['классика', 'философия'],
+    description: 'Столкновение поколений и идеологий через судьбу Базарова — нигилиста, который бросает вызов традициям и сам себе.',
+  },
+  {
+    id: 'game-of-thrones',
+    title: 'игра престолов',
+    author: 'джордж мартин',
+    image: 'image/game-of-thrones.jpg',
+    price: 1390,
+    oldPrice: 1790,
+    genres: ['фантастика', 'приключения'],
+    description: 'Великие дома борются за Железный трон. Интриги, драконы и жестокая реальность, где каждый шаг может стоить жизни.',
+  },
+  {
+    id: 'dune',
+    title: 'дюна',
+    author: 'фрэнк герберт',
+    image: 'image/dune.jpg',
+    price: 1490,
+    oldPrice: 1990,
+    genres: ['фантастика', 'приключения'],
+    description: 'Пустынная планета Арракис, специя меланж и пророчество юного Пола Атрейдеса. Эпос о власти, экологии и судьбе.',
+  },
+  {
+    id: 'great-gatsby',
+    title: 'великий гэтсби',
+    author: 'ф. скотт фицджеральд',
+    image: 'image/great-gatsby.jpg',
+    price: 1090,
+    oldPrice: 1490,
+    genres: ['классика', 'роман'],
+    description: 'Америка 1920-х, загадочный Джей Гэтсби и несбывшаяся мечта о прошлом. История американской мечты и её хрупкости.',
+  },
+  {
+    id: 'roadside-picnic',
+    title: 'пикник на обочине',
+    author: 'братья стругацкие',
+    image: 'image/roadside-picnic.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['фантастика', 'философия'],
+    description: 'Сталкеры проникают в Зону за артефактами. Философская научная фантастика о человеке перед непознаваемым и цене любопытства.',
+  },
+  {
+    id: 'twilight',
+    title: 'сумерки',
+    author: 'стефани майер',
+    image: 'image/twilight.jpg',
+    price: 1190,
+    oldPrice: 1590,
+    genres: ['фантастика', 'роман'],
+    description: 'Белла Свон влюбляется в вампира Эдварда. Романтическая сага о любви, опасности и выборе между двумя мирами.',
+  },
+  {
+    id: 'hobbit',
+    title: 'хоббит',
+    author: 'дж. р. р. толкин',
+    image: 'image/hobbit.jpg',
+    price: 1390,
+    oldPrice: 1790,
+    genres: ['фантастика', 'приключения'],
+    description: 'Бильбо Бэггинс отправляется к Одинокой горе с отрядом гномов. Сказочное путешествие, драконы и находка кольца.',
+  },
+  {
+    id: 'hundred-years',
+    title: 'сто лет одиночества',
+    author: 'габриэль гарсиа маркес',
+    image: 'image/hundred-years.jpg',
+    price: 1290,
+    oldPrice: 1690,
+    genres: ['классика', 'магический реализм'],
+    description: 'Семь поколений семьи Буэндия в вымышленном Макондо. Магический реализм, одиночество и цикличность человеческой истории.',
+  },
+];
+
+const ALL_GENRES = [...new Set(BOOKS.flatMap((b) => b.genres))].sort();
+
+function getBookById(id) {
+  return BOOKS.find((b) => b.id === id);
+}
+
+function formatBookPrice(price) {
+  return price.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' ₽';
+}
+
+function bookToProduct(book) {
+  return {
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    price: book.price,
+    priceText: formatBookPrice(book.price),
+    image: book.image,
+    genres: book.genres,
+    description: book.description,
+  };
+}
+
+@echo off
+chcp 65001 >nul 2>&1
+title Книжная точка
+cd /d "%~dp0"
+
+call "%~dp0start-bookstore.bat"
+
+set /a TRIES=0
+:WAIT
+set /a TRIES+=1
+if %TRIES% gtr 25 goto OPEN
+ping 127.0.0.1 -n 2 >nul
+netstat -ano 2>nul | findstr /R /C:":8080 .*LISTENING" >nul
+if %errorlevel%==0 goto OPEN
+goto WAIT
+
+:OPEN
+start "" "http://127.0.0.1:8080"
+exit /b 0
+
+let catalogSwiper = null;
+let activeGenre = 'all';
+let searchQuery = '';
+let currentDetailBookId = null;
+
+function findBookByBox(box) {
+  if (box.dataset.id) return getBookById(box.dataset.id);
+  const title = box.querySelector('.content h3')?.textContent.trim().toLowerCase();
+  return BOOKS.find((b) => b.title === title);
+}
+
+function getProductFromBook(book) {
+  return bookToProduct(book);
+}
+
+function getProductFromBox(box) {
+  const book = findBookByBox(box);
+  if (book) return getProductFromBook(book);
+  const img = box.querySelector('.image img');
+  const title = box.querySelector('.content h3')?.textContent.trim() || 'Книга';
+  const priceEl = box.querySelector('.price');
+  const priceText = priceEl?.childNodes[0]?.textContent?.trim() || '1 290 ₽';
+  const price = parseInt(String(priceText).replace(/\D/g, ''), 10) || 0;
+  const id = box.dataset.id || (img?.getAttribute('src') || 'book') + '-' + title;
+  return { id, title, price, priceText: priceText.trim(), image: img?.getAttribute('src') || '' };
+}
+
+function filterBooks(genre, query) {
+  const q = (query || '').trim().toLowerCase();
+  return BOOKS.filter((book) => {
+    const genreMatch = genre === 'all' || book.genres.includes(genre);
+    if (!genreMatch) return false;
+    if (!q) return true;
+    const haystack = [book.title, book.author, ...book.genres, book.description].join(' ').toLowerCase();
+    return haystack.includes(q);
+  });
+}
+
+function renderBookCardHTML(book) {
+  const oldPrice = book.oldPrice ? `<span>${formatBookPrice(book.oldPrice)}</span>` : '';
+  const genresHtml = book.genres.map((g) => `<span class="genre-tag">${g}</span>`).join('');
+  return `
+    <div class="swiper-slide box product-box" data-id="${book.id}" data-genres="${book.genres.join(',')}">
+      <div class="icons">
+        <button type="button" class="fas fa-search book-detail-btn" data-book-id="${book.id}" aria-label="Подробнее"></button>
+        <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+        <button type="button" class="fas fa-eye book-detail-btn" data-book-id="${book.id}" aria-label="Описание"></button>
+      </div>
+      <div class="image"><img src="${book.image}" alt="${book.title}"></div>
+      <div class="content">
+        <h3>${book.title}</h3>
+        <p class="author">${book.author}</p>
+        <p class="genre-tags">${genresHtml}</p>
+        <div class="price">${formatBookPrice(book.price)} ${oldPrice}</div>
+        <button type="button" class="btn add-cart-btn">в корзину</button>
+      </div>
+    </div>`;
+}
+
+function renderCatalog() {
+  const wrapper = document.getElementById('catalog-wrapper');
+  const emptyEl = document.getElementById('catalog-empty');
+  const countEl = document.getElementById('catalog-count');
+  if (!wrapper) return;
+
+  const books = filterBooks(activeGenre, searchQuery);
+  wrapper.innerHTML = books.map(renderBookCardHTML).join('');
+
+  if (emptyEl) {
+    emptyEl.style.display = books.length ? 'none' : 'block';
+  }
+  if (countEl) {
+    const label = books.length === 1 ? 'книга' : books.length >= 2 && books.length <= 4 ? 'книги' : 'книг';
+    countEl.textContent = books.length ? `найдено: ${books.length} ${label}` : '';
+  }
+
+  if (catalogSwiper) {
+    catalogSwiper.destroy(true, true);
+    catalogSwiper = null;
+  }
+
+  catalogSwiper = new Swiper('.catalog-slider', {
+    spaceBetween: 20,
+    loop: books.length > 4,
+    grabCursor: true,
+    autoplay: books.length > 1 ? { delay: 6000, disableOnInteraction: false } : false,
+    navigation: { nextEl: '.catalog-next', prevEl: '.catalog-prev' },
+    pagination: { el: '.catalog-pagination', clickable: true },
+    breakpoints: {
+      0: { slidesPerView: 1 },
+      500: { slidesPerView: 2 },
+      768: { slidesPerView: 3 },
+      1024: { slidesPerView: 4 },
+    },
+  });
+
+  syncFavoriteButtons();
+}
+
+function initGenreFilters() {
+  const container = document.getElementById('genre-filters');
+  if (!container) return;
+
+  const buttons = [
+    { id: 'all', label: 'все' },
+    ...ALL_GENRES.map((g) => ({ id: g, label: g })),
+  ];
+
+  container.innerHTML = buttons
+    .map(
+      (b) =>
+        `<button type="button" class="genre-filter${b.id === 'all' ? ' active' : ''}" data-genre="${b.id}">${b.label}</button>`
+    )
+    .join('');
+
+  container.addEventListener('click', (e) => {
+    const btn = e.target.closest('.genre-filter');
+    if (!btn) return;
+    activeGenre = btn.dataset.genre;
+    container.querySelectorAll('.genre-filter').forEach((el) => el.classList.remove('active'));
+    btn.classList.add('active');
+    renderCatalog();
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
+function renderSearchResults(books) {
+  const container = document.getElementById('search-results');
+  if (!container) return;
+
+  if (!searchQuery.trim()) {
+    container.classList.remove('active');
+    container.innerHTML = '';
+    return;
+  }
+
+  if (books.length === 0) {
+    container.innerHTML = '<p class="search-results__empty">Ничего не найдено</p>';
+    container.classList.add('active');
+    return;
+  }
+
+  container.innerHTML = books
+    .slice(0, 8)
+    .map(
+      (book) => `
+      <button type="button" class="search-results__item" data-book-id="${book.id}">
+        <img src="${book.image}" alt="">
+        <span>
+          <strong>${book.title}</strong>
+          <small>${book.author} · ${book.genres.join(', ')}</small>
+        </span>
+      </button>`
+    )
+    .join('');
+  container.classList.add('active');
+}
+
+function setupSearch() {
+  const input = document.getElementById('search-box');
+  const form = document.getElementById('search-form');
+  const results = document.getElementById('search-results');
+
+  if (!input) return;
+
+  input.addEventListener('input', () => {
+    searchQuery = input.value;
+    const books = filterBooks(activeGenre, searchQuery);
+    renderSearchResults(books);
+    renderCatalog();
+  });
+
+  form?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    searchQuery = input.value;
+    renderCatalog();
+    renderSearchResults(filterBooks(activeGenre, searchQuery));
+    searchForm?.classList.remove('active');
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  results?.addEventListener('click', (e) => {
+    const item = e.target.closest('[data-book-id]');
+    if (!item) return;
+    const book = getBookById(item.dataset.bookId);
+    if (book) {
+      input.value = book.title;
+      searchQuery = book.title;
+      activeGenre = 'all';
+      document.querySelectorAll('.genre-filter').forEach((el) => {
+        el.classList.toggle('active', el.dataset.genre === 'all');
+      });
+      renderCatalog();
+      openBookDetail(book.id);
+    }
+    results.classList.remove('active');
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.search-form')) {
+      results?.classList.remove('active');
+    }
+  });
+}
+
+function openBookDetail(bookId) {
+  const book = getBookById(bookId);
+  const modal = document.getElementById('book-detail-modal');
+  if (!book || !modal) return;
+
+  currentDetailBookId = book.id;
+  document.getElementById('book-detail-image').src = book.image;
+  document.getElementById('book-detail-image').alt = book.title;
+  document.getElementById('book-detail-title').textContent = book.title;
+  document.getElementById('book-detail-author').textContent = book.author;
+  document.getElementById('book-detail-description').textContent = book.description;
+  document.getElementById('book-detail-genres').innerHTML = book.genres
+    .map((g) => `<span class="genre-tag">${g}</span>`)
+    .join('');
+  document.getElementById('book-detail-price').innerHTML = `${formatBookPrice(book.price)} <span>${formatBookPrice(book.oldPrice)}</span>`;
+
+  const favBtn = document.getElementById('book-detail-favorite');
+  favBtn.classList.toggle('active', wishlist.some((i) => i.id === book.id));
+
+  const bookForm = document.getElementById('book-review-form');
+  if (bookForm) bookForm.dataset.bookId = book.id;
+  if (typeof renderBookReviews === 'function') renderBookReviews(book.id);
+
+  modal.classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeBookDetail() {
+  document.getElementById('book-detail-modal')?.classList.remove('active');
+  currentDetailBookId = null;
+  const userPanel = document.getElementById('user-panel');
+  if (
+    !cartPanel?.classList.contains('active') &&
+    !wishlistPanel?.classList.contains('active') &&
+    !userPanel?.classList.contains('active')
+  ) {
+    document.body.style.overflow = '';
+  }
+}
+
+function setupBookDetailModal() {
+  document.getElementById('book-detail-backdrop')?.addEventListener('click', closeBookDetail);
+  document.getElementById('book-detail-close')?.addEventListener('click', closeBookDetail);
+
+  document.getElementById('book-detail-cart')?.addEventListener('click', () => {
+    const book = getBookById(currentDetailBookId);
+    if (book) addToCart(getProductFromBook(book));
+  });
+
+  document.getElementById('book-detail-favorite')?.addEventListener('click', () => {
+    const book = getBookById(currentDetailBookId);
+    if (book) toggleWishlist(getProductFromBook(book));
+    document.getElementById('book-detail-favorite')?.classList.toggle(
+      'active',
+      wishlist.some((i) => i.id === currentDetailBookId)
+    );
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && document.getElementById('book-detail-modal')?.classList.contains('active')) {
+      closeBookDetail();
+    }
+  });
+}
+
+function enrichProductBoxes() {
+  document.querySelectorAll('.featured .box, .arrivals .box').forEach((box) => {
+    const book = findBookByBox(box);
+    if (!book) return;
+    box.dataset.id = book.id;
+    box.dataset.genres = book.genres.join(',');
+    const img = box.querySelector('.image img');
+    if (img) {
+      img.src = book.image;
+      img.alt = book.title;
+    }
+    const content = box.querySelector('.content');
+    if (content && !content.querySelector('.genre-tags')) {
+      const tags = document.createElement('p');
+      tags.className = 'genre-tags';
+      tags.innerHTML = book.genres.map((g) => `<span class="genre-tag">${g}</span>`).join('');
+      const h3 = content.querySelector('h3');
+      if (h3) h3.after(tags);
+    }
+    const icons = box.querySelector('.icons');
+    if (icons && !icons.querySelector('.book-detail-btn')) {
+      const searchBtn = icons.querySelector('.fa-search');
+      if (searchBtn) {
+        searchBtn.classList.add('book-detail-btn');
+        searchBtn.setAttribute('data-book-id', book.id);
+        if (searchBtn.tagName === 'A') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = searchBtn.className;
+          btn.setAttribute('data-book-id', book.id);
+          btn.setAttribute('aria-label', 'Подробнее');
+          searchBtn.replaceWith(btn);
+        }
+      }
+      const eyeBtn = icons.querySelector('.fa-eye');
+      if (eyeBtn) {
+        eyeBtn.classList.add('book-detail-btn');
+        eyeBtn.setAttribute('data-book-id', book.id);
+        if (eyeBtn.tagName === 'A') {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = eyeBtn.className;
+          btn.setAttribute('data-book-id', book.id);
+          btn.setAttribute('aria-label', 'Описание');
+          eyeBtn.replaceWith(btn);
+        }
+      }
+    }
+  });
+}
+
+function setupProductDelegation() {
+  document.addEventListener('click', (e) => {
+    const detailBtn = e.target.closest('.book-detail-btn');
+    if (detailBtn?.dataset.bookId) {
+      e.preventDefault();
+      openBookDetail(detailBtn.dataset.bookId);
+      return;
+    }
+    if (e.target.closest('.add-cart-btn')) return;
+    if (e.target.closest('.favorite-btn')) return;
+    const box = e.target.closest('.product-box');
+    if (box?.dataset.id && e.target.closest('.image, .content h3')) {
+      openBookDetail(box.dataset.id);
+    }
+  });
+}
+
+function initCatalogAndSearch() {
+  initGenreFilters();
+  setupSearch();
+  setupBookDetailModal();
+  enrichProductBoxes();
+  setupProductDelegation();
+  renderCatalog();
+}
+
+const fs = require('fs');
+const path = require('path');
+const https = require('https');
+
+const dest = path.join(__dirname, 'image');
+if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
+
+const books = [
+  { id: 'war-and-peace', q: 'War+and+Peace+Tolstoy' },
+  { id: 'crime-punishment', q: 'Crime+and+Punishment+Dostoevsky' },
+  { id: 'master-margarita', q: 'Master+and+Margarita+Bulgakov' },
+  { id: 'harry-potter-1', q: 'Harry+Potter+Philosopher+Stone+Rowling' },
+  { id: 'little-prince', q: 'Little+Prince+Saint-Exupery' },
+  { id: '1984', q: '1984+George+Orwell' },
+  { id: 'to-kill-mockingbird', q: 'To+Kill+a+Mockingbird+Lee' },
+  { id: 'alchemist', q: 'The+Alchemist+Paulo+Coelho' },
+  { id: 'three-musketeers', q: 'Three+Musketeers+Dumas' },
+  { id: 'grapes-wrath', q: 'Grapes+of+Wrath+Steinbeck' },
+  { id: 'anna-karenina', q: 'Anna+Karenina+Tolstoy' },
+  { id: 'eugene-onegin', q: 'Eugene+Onegin+Pushkin' },
+  { id: 'fathers-sons', q: 'Fathers+and+Sons+Turgenev' },
+  { id: 'game-of-thrones', q: 'Game+of+Thrones+Martin' },
+  { id: 'dune', q: 'Dune+Frank+Herbert' },
+  { id: 'great-gatsby', q: 'Great+Gatsby+Fitzgerald' },
+  { id: 'roadside-picnic', q: 'Roadside+Picnic+Strugatsky' },
+  { id: 'twilight', q: 'Twilight+Stephenie+Meyer' },
+  { id: 'hobbit', q: 'The+Hobbit+Tolkien' },
+  { id: 'hundred-years', q: 'One+Hundred+Years+of+Solitude+Marquez' },
+];
+
+function fetchJson(url) {
+  return new Promise((resolve, reject) => {
+    https.get(url, (res) => {
+      let data = '';
+      res.on('data', (c) => (data += c));
+      res.on('end', () => {
+        try {
+          resolve(JSON.parse(data));
+        } catch (e) {
+          reject(e);
+        }
+      });
+    }).on('error', reject);
+  });
+}
+
+function downloadFile(url, filePath) {
+  return new Promise((resolve, reject) => {
+    https.get(url, (res) => {
+      if (res.statusCode === 301 || res.statusCode === 302) {
+        return downloadFile(res.headers.location, filePath).then(resolve).catch(reject);
+      }
+      const stream = fs.createWriteStream(filePath);
+      res.pipe(stream);
+      stream.on('finish', () => stream.close(resolve));
+      stream.on('error', reject);
+    }).on('error', reject);
+  });
+}
+
+(async () => {
+  for (const book of books) {
+    const out = path.join(dest, `${book.id}.jpg`);
+    if (fs.existsSync(out) && fs.statSync(out).size > 5000) {
+      console.log('skip', book.id);
+      continue;
+    }
+    try {
+      const search = await fetchJson(
+        `https://openlibrary.org/search.json?q=${book.q}&limit=1`
+      );
+      const coverId = search.docs?.[0]?.cover_i;
+      if (!coverId) {
+        console.log('no cover', book.id);
+        continue;
+      }
+      await downloadFile(
+        `https://covers.openlibrary.org/b/id/${coverId}-L.jpg`,
+        out
+      );
+      console.log('ok', book.id);
+      await new Promise((r) => setTimeout(r, 300));
+    } catch (e) {
+      console.log('fail', book.id, e.message);
+    }
+  }
+})();
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Книжный магазин</title>
+
+    <link rel="stylesheet" href="vendor/swiper/swiper-bundle.min.css" />
+
+    <link rel="stylesheet" href="vendor/fontawesome/css/all.min.css">
+
+    <!-- custom css file link  -->
+    <link rel="stylesheet" href="css/style.css">
+
+</head>
+<body>
+    
+<!-- header section starts  -->
+
+<header class="header">
+
+    <div class="header-1">
+
+        <a href="#" class="logo"> <i class="fas fa-book"></i> Книжная точка </a>
+
+        <form action="" class="search-form" id="search-form">
+            <input type="search" name="" placeholder="поиск по названию или автору..." id="search-box" autocomplete="off">
+            <label for="search-box" class="fas fa-search"></label>
+            <div class="search-results" id="search-results"></div>
+        </form>
+
+        <div class="icons">
+            <div id="search-btn" class="fas fa-search"></div>
+            <div id="wishlist-btn" class="fas fa-heart icon-btn">
+                <span id="wishlist-count" class="badge">0</span>
+            </div>
+            <div id="cart-btn" class="fas fa-shopping-cart icon-btn">
+                <span id="cart-count" class="badge">0</span>
+            </div>
+            <div id="login-btn" class="fas fa-user" role="button" tabindex="0" aria-label="Войти"></div>
+        </div>
+
+    </div>
+
+    <div class="header-2">
+        <nav class="navbar">
+            <a href="#home">главная</a>
+            <a href="#catalog">каталог</a>
+            <a href="#featured">рекомендуемые</a>
+            <a href="#arrivals">новинки</a>
+            <a href="#orders" id="orders-nav-link" class="auth-only-link">заказы</a>
+            <a href="#reviews">отзывы</a>
+            <a href="#blogs">блоги</a>
+        </nav>
+    </div>
+
+</header>
+
+<!-- header section ends -->
+
+<!-- bottom navbar  -->
+
+<nav class="bottom-navbar">
+    <a href="#home" class="fas fa-home"></a>
+    <a href="#catalog" class="fas fa-th-large"></a>
+    <a href="#featured" class="fas fa-list"></a>
+    <a href="#arrivals" class="fas fa-tags"></a>
+    <a href="#orders" id="orders-bottom-link" class="fas fa-receipt auth-only-link"></a>
+    <a href="#reviews" class="fas fa-comments"></a>
+    <a href="#blogs" class="fas fa-blog"></a>
+</nav>
+
+<!-- login form  -->
+
+<div class="login-form-container" id="auth-container">
+
+    <button type="button" id="close-login-btn" class="auth-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+
+    <form action="" class="auth-form" id="login-form">
+        <h3>вход</h3>
+        <span>email</span>
+        <input type="email" class="box" placeholder="введите ваш email" id="login-email">
+        <span>пароль</span>
+        <input type="password" class="box" placeholder="введите пароль" id="login-password">
+        <div class="checkbox">
+            <input type="checkbox" id="remember-me">
+            <label for="remember-me"> запомнить меня</label>
+        </div>
+        <input type="submit" value="войти" class="btn">
+        <p>забыли пароль ? <a href="#">нажмите здесь</a></p>
+        <p>нет аккаунта ? <a href="#" id="show-register">создать</a></p>
+    </form>
+
+    <form action="" class="auth-form auth-form--hidden" id="register-form">
+        <h3>регистрация</h3>
+        <span>имя</span>
+        <input type="text" class="box" placeholder="только буквы, до 20 символов" id="register-name" maxlength="20" autocomplete="given-name" required>
+        <span>фамилия</span>
+        <input type="text" class="box" placeholder="только буквы, до 20 символов" id="register-surname" maxlength="20" autocomplete="family-name" required>
+        <span>ник / логин</span>
+        <input type="text" class="box" placeholder="до 20 символов" id="register-username" maxlength="20" autocomplete="username" required>
+        <span>email</span>
+        <input type="email" class="box" placeholder="введите ваш email" id="register-email" required>
+        <span>пароль</span>
+        <input type="password" class="box" placeholder="придумайте пароль" id="register-password" required>
+        <span>повторите пароль</span>
+        <input type="password" class="box" placeholder="повторите пароль" id="register-password2" required>
+        <input type="submit" value="зарегистрироваться" class="btn" id="register-submit-btn">
+        <p>уже есть аккаунт ? <a href="#" id="show-login">войти</a></p>
+    </form>
+
+</div>
+
+<!-- consent modal (registration) -->
+
+<div class="consent-modal" id="consent-modal">
+
+    <div class="consent-modal__backdrop" id="consent-backdrop"></div>
+
+    <div class="consent-modal__box">
+        <h3>согласие на обработку данных</h3>
+        <p class="consent-modal__text">Для завершения регистрации необходимо подтвердить согласие с документами компании.</p>
+        <div class="consent-modal__checkbox checkbox">
+            <input type="checkbox" id="consent-checkbox">
+            <label for="consent-checkbox">
+                Я соглашаюсь с
+                <a href="#" id="privacy-link">политикой конфиденциальности</a>
+                и
+                <a href="#" id="terms-link">условиями компании</a>
+            </label>
+        </div>
+        <button type="button" class="btn consent-ok-btn" id="consent-ok-btn" disabled>ок</button>
+    </div>
+
+</div>
+
+<!-- user menu panel  -->
+
+<div class="side-panel user-panel" id="user-panel">
+
+    <div class="side-panel__backdrop" data-panel="user"></div>
+
+    <aside class="side-panel__drawer user-drawer">
+        <header class="side-panel__header user-header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-user-circle"></i></span>
+                <div>
+                    <h3>аккаунт</h3>
+                    <p class="side-panel__subtitle" id="user-panel-greeting">личный кабинет</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-user-btn" aria-label="Закрыть меню">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body user-panel__body">
+            <div class="user-profile-card" id="user-profile-card">
+                <p><span>имя</span> <strong id="profile-name">—</strong></p>
+                <p><span>фамилия</span> <strong id="profile-surname">—</strong></p>
+                <p><span>ник / логин</span> <strong id="profile-username">—</strong></p>
+                <p><span>email</span> <strong id="profile-email">—</strong></p>
+            </div>
+            <nav class="user-menu-nav">
+                <button type="button" class="user-menu-link" id="user-menu-orders">
+                    <i class="fas fa-receipt"></i> мои заказы
+                </button>
+                <button type="button" class="user-menu-link" id="user-menu-reviews">
+                    <i class="fas fa-comments"></i> отзывы на сайте
+                </button>
+                <button type="button" class="user-menu-link admin-only-link" id="user-menu-admin">
+                    <i class="fas fa-cog"></i> панель администратора
+                </button>
+                <button type="button" class="user-menu-link user-menu-link--logout" id="user-menu-logout">
+                    <i class="fas fa-sign-out-alt"></i> выход
+                </button>
+            </nav>
+            <p class="review-login-hint" id="site-review-login-hint">Войдите, чтобы оставить отзыв о сайте</p>
+            <div class="user-site-review-block" id="user-site-review-block">
+                <h4 class="user-panel__section-title">отзыв о сайте</h4>
+                <form class="review-form" id="site-review-form">
+                    <label class="review-form__label">оценка</label>
+                    <div class="star-rating-input" data-rating-name="site-rating">
+                        <button type="button" class="star-rating-input__star active" data-star="1" aria-label="1 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="2" aria-label="2 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="3" aria-label="3 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="4" aria-label="4 из 5"><i class="fas fa-star"></i></button>
+                        <button type="button" class="star-rating-input__star active" data-star="5" aria-label="5 из 5"><i class="fas fa-star"></i></button>
+                        <input type="hidden" name="site-rating" value="5">
+                    </div>
+                    <label class="review-form__label" for="site-review-text">ваш отзыв</label>
+                    <textarea class="review-form__textarea box" id="site-review-text" rows="3" maxlength="200" data-max-chars="200" data-counter="site-review-counter" placeholder="Расскажите о покупках в «Книжной точке»..." required></textarea>
+                    <span class="char-counter" id="site-review-counter">0/200</span>
+                    <button type="submit" class="btn review-form__submit">отправить отзыв</button>
+                    <p class="review-form__hint">Отзыв сохраняется в вашем браузере. Повторная отправка обновит ваш отзыв.</p>
+                </form>
+            </div>
+        </div>
+    </aside>
+
+</div>
+
+<!-- wishlist panel  -->
+
+<div class="side-panel wishlist-panel" id="wishlist-panel">
+
+    <div class="side-panel__backdrop" data-panel="wishlist"></div>
+
+    <aside class="side-panel__drawer wishlist-drawer">
+        <header class="side-panel__header wishlist-header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-heart"></i></span>
+                <div>
+                    <h3>избранное</h3>
+                    <p class="side-panel__subtitle">ваши любимые книги</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-wishlist-btn" aria-label="Закрыть избранное">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body" id="wishlist-items">
+            <p class="panel-empty">Список избранного пуст</p>
+        </div>
+    </aside>
+
+</div>
+
+<!-- admin panel -->
+
+<div class="side-panel admin-panel" id="admin-panel">
+
+    <div class="side-panel__backdrop" data-panel="admin"></div>
+
+    <aside class="side-panel__drawer admin-drawer">
+        <header class="side-panel__header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-cog"></i></span>
+                <div>
+                    <h3>администратор</h3>
+                    <p class="side-panel__subtitle">управление магазином</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-admin-btn" aria-label="Закрыть">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body admin-panel__body">
+            <h4 class="admin-section-title">книги</h4>
+            <div id="admin-books-list" class="admin-list"></div>
+            <h4 class="admin-section-title">пользователи</h4>
+            <div id="admin-users-list" class="admin-list"></div>
+        </div>
+    </aside>
+
+</div>
+
+<div class="admin-book-editor" id="admin-book-editor">
+    <div class="admin-book-editor__box">
+        <h3>редактирование книги</h3>
+        <form id="admin-book-form">
+            <span>название</span>
+            <input type="text" class="box" id="admin-book-title" maxlength="80" required>
+            <span>автор</span>
+            <input type="text" class="box" id="admin-book-author" maxlength="60" required>
+            <span>цена (₽)</span>
+            <input type="number" class="box" id="admin-book-price" min="0" required>
+            <span>старая цена (₽)</span>
+            <input type="number" class="box" id="admin-book-old-price" min="0">
+            <span>наличие (шт.)</span>
+            <input type="number" class="box" id="admin-book-stock" min="0" required>
+            <span>жанры (через запятую)</span>
+            <input type="text" class="box" id="admin-book-genres" maxlength="120">
+            <span>описание</span>
+            <textarea class="box" id="admin-book-description" rows="3" maxlength="500"></textarea>
+            <div class="admin-book-editor__actions">
+                <button type="button" class="btn" id="admin-book-cancel">отмена</button>
+                <button type="submit" class="btn">сохранить</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- cart panel  -->
+
+<div class="side-panel cart-panel" id="cart-panel">
+
+    <div class="side-panel__backdrop" data-panel="cart"></div>
+
+    <aside class="side-panel__drawer cart-drawer">
+        <header class="side-panel__header cart-header">
+            <div class="side-panel__title">
+                <span class="side-panel__icon"><i class="fas fa-shopping-cart"></i></span>
+                <div>
+                    <h3>корзина</h3>
+                    <p class="side-panel__subtitle">проверьте заказ перед оплатой</p>
+                </div>
+            </div>
+            <button type="button" class="side-panel__close" id="close-cart-btn" aria-label="Закрыть корзину">
+                <i class="fas fa-times"></i>
+            </button>
+        </header>
+        <div class="side-panel__body" id="cart-items">
+            <p class="panel-empty">Корзина пуста</p>
+        </div>
+        <footer class="side-panel__footer cart-footer">
+            <div class="cart-total">
+                <span>итого</span>
+                <strong id="cart-total-price">0 ₽</strong>
+            </div>
+            <button type="button" class="btn checkout-btn" id="checkout-btn">оформить заказ</button>
+        </footer>
+    </aside>
+
+</div>
+
+<!-- home section starts  -->
+
+<section class="home" id="home">
+
+    <div class="row">
+
+        <div class="content">
+            <h3>скидка до 75%</h3>
+            <p>Хорошая новость для всех вас: при покупке любой книги на нашем сайте вы получаете скидку 75%, а также бесплатную доставку.</p>
+            <a href="#" class="btn">купить сейчас</a>
+        </div>
+
+        <div class="swiper books-slider">
+            <div class="swiper-wrapper">
+                <a href="#catalog" class="swiper-slide"><img src="image/war-and-peace.jpg" alt="Война и мир"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/crime-punishment.jpg" alt="Преступление и наказание"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/master-margarita.jpg" alt="Мастер и Маргарита"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/harry-potter-1.jpg" alt="Гарри Поттер"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/little-prince.jpg" alt="Маленький принц"></a>
+                <a href="#catalog" class="swiper-slide"><img src="image/1984.jpg" alt="1984"></a>
+            </div>
+        </div>
+
+    </div>
+
+</section>
+
+<!-- home section ense  -->
+
+<!-- icons section starts  -->
+
+<section class="icons-container">
+
+    <div class="icons">
+        <i class="fas fa-shipping-fast"></i>
+        <div class="content">
+            <h3>бесплатная доставка</h3>
+            <p>при заказе от 7 500 ₽</p>
+        </div>
+    </div>
+
+    <div class="icons">
+        <i class="fas fa-lock"></i>
+        <div class="content">
+            <h3>безопасная оплата</h3>
+            <p>100% безопасная оплата</p>
+        </div>
+    </div>
+
+    <div class="icons">
+        <i class="fas fa-redo-alt"></i>
+        <div class="content">
+            <h3>легкий возврат</h3>
+            <p>возврат в течение 10 дней</p>
+        </div>
+    </div>
+
+    <div class="icons">
+        <i class="fas fa-headset"></i>
+        <div class="content">
+            <h3>поддержка 24/7</h3>
+            <p>звоните в любое время</p>
+        </div>
+    </div>
+
+</section>
+
+<!-- icons section ends -->
+
+<!-- catalog section starts  -->
+
+<section class="catalog" id="catalog">
+
+    <h1 class="heading"> <span>каталог книг</span> </h1>
+
+    <div class="catalog-toolbar">
+        <p class="catalog-toolbar__label"><i class="fas fa-filter"></i> фильтр по жанрам</p>
+        <div class="genre-filters" id="genre-filters"></div>
+        <p class="catalog-count" id="catalog-count"></p>
+    </div>
+
+    <div class="swiper catalog-slider">
+        <div class="swiper-wrapper" id="catalog-wrapper"></div>
+        <div class="swiper-button-next catalog-next"></div>
+        <div class="swiper-button-prev catalog-prev"></div>
+        <div class="swiper-pagination catalog-pagination"></div>
+    </div>
+
+    <p class="catalog-empty" id="catalog-empty">Книги не найдены. Попробуйте другой запрос или жанр.</p>
+
+</section>
+
+<!-- catalog section ends -->
+
+<!-- featured section starts  -->
+
+<section class="featured" id="featured">
+
+    <h1 class="heading"> <span>рекомендуемые книги</span> </h1>
+
+    <div class="swiper featured-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-1.jpg" alt="Война и мир">
+                </div>
+                <div class="content">
+                    <h3>война и мир</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-2.jpg" alt="Преступление и наказание">
+                </div>
+                <div class="content">
+                    <h3>преступление и наказание</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-3.png" alt="Мастер и Маргарита">
+                </div>
+                <div class="content">
+                    <h3>мастер и маргарита</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-4.jpg" alt="Гарри Поттер и философский камень">
+                </div>
+                <div class="content">
+                    <h3>гарри поттер и философский камень</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-5.png" alt="Маленький принц">
+                </div>
+                <div class="content">
+                    <h3>маленький принц</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-6.png" alt="1984">
+                </div>
+                <div class="content">
+                    <h3>1984</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-7.png" alt="Убить пересмешника">
+                </div>
+                <div class="content">
+                    <h3>убить пересмешника</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-8.png" alt="Алхимик">
+                </div>
+                <div class="content">
+                    <h3>алхимик</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-9.png" alt="Три мушкетёра">
+                </div>
+                <div class="content">
+                    <h3>три мушкетёра</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="icons">
+                    <a href="#" class="fas fa-search"></a>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                    <a href="#" class="fas fa-eye"></a>
+                </div>
+                <div class="image">
+                    <img src="image/book-10.png" alt="Гроздья гнева">
+                </div>
+                <div class="content">
+                    <h3>гроздья гнева</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="swiper-button-next"></div>
+        <div class="swiper-button-prev"></div>
+
+    </div>
+
+</section>
+
+<!-- featured section ends -->
+
+<!-- newsletter section starts -->
+
+<section class="newsletter">
+
+    <form action="" id="newsletter-form">
+        <h3>подпишитесь на обновления</h3>
+        <input type="email" placeholder="введите ваш email" id="newsletter-email" class="box" maxlength="60" required>
+        <input type="submit" value="подписаться" class="btn">
+    </form>
+
+</section>
+
+<!-- newsletter section ends -->
+
+<!-- arrivals section starts  -->
+
+<section class="arrivals" id="arrivals">
+
+    <h1 class="heading"> <span>новинки</span> </h1>
+
+    <div class="swiper arrivals-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-1.png" alt="Анна Каренина">
+                </div>
+                <div class="content">
+                    <h3>анна каренина</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-2.png" alt="Евгений Онегин">
+                </div>
+                <div class="content">
+                    <h3>евгений онегин</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-3.png" alt="Отцы и дети">
+                </div>
+                <div class="content">
+                    <h3>отцы и дети</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-4.png" alt="Игра престолов">
+                </div>
+                <div class="content">
+                    <h3>игра престолов</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-5.png" alt="Дюна">
+                </div>
+                <div class="content">
+                    <h3>дюна</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <div class="swiper arrivals-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-6.png" alt="Великий Гэтсби">
+                </div>
+                <div class="content">
+                    <h3>великий гэтсби</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-7.png" alt="Пикник на обочине">
+                </div>
+                <div class="content">
+                    <h3>пикник на обочине</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-8.png" alt="Сумерки">
+                </div>
+                <div class="content">
+                    <h3>сумерки</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-9.jpg" alt="Хоббит">
+                </div>
+                <div class="content">
+                    <h3>хоббит</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+            <div class="swiper-slide box product-box">
+                <div class="image">
+                    <img src="image/book-10.jpg" alt="Сто лет одиночества">
+                </div>
+                <div class="content">
+                    <h3>сто лет одиночества</h3>
+                    <div class="price">1 290 ₽ <span>1 690 ₽</span></div>
+                    <div class="stars">
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star"></i>
+                        <i class="fas fa-star-half-alt"></i>
+                    </div>
+                    <button type="button" class="btn add-cart-btn">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" aria-label="В избранное"></button>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- arrivals section ends -->
+
+<!-- deal section starts  -->
+
+<section class="deal deal--image-bottom">
+
+    <div class="content">
+        <h3>предложение дня</h3>
+        <h1>скидка до 50%</h1>
+        <p>Хорошая новость для вас: при покупке любой книги в субботу и воскресенье вы получаете скидку 50% и бесплатную доставку.</p>
+        <a href="#catalog" class="btn">купить сейчас</a>
+    </div>
+
+    <div class="image">
+        <img src="image/harry-potter-1.jpg" alt="Акция дня">
+    </div>
+
+</section>
+
+<!-- deal section ends -->
+
+<!-- reviews section starts  -->
+
+<section class="reviews" id="reviews">
+
+    <h1 class="heading"> <span>отзывы клиентов</span> </h1>
+
+    <p class="reviews-section-hint">Оставьте отзыв о магазине в меню профиля (три полоски в шапке после входа).</p>
+
+    <p class="reviews-empty" id="site-reviews-empty">Пока нет отзывов. Станьте первым — войдите в аккаунт и оставьте отзыв в меню профиля.</p>
+
+    <div class="swiper reviews-slider">
+
+        <div class="swiper-wrapper" id="site-reviews-wrapper"></div>
+
+    </div>
+    
+</section>
+
+<!-- reviews section ends -->
+
+<!-- blogs section starts  -->
+
+<section class="blogs" id="blogs">
+
+    <h1 class="heading"> <span>наши блоги</span> </h1>
+
+    <div class="swiper blogs-slider">
+
+        <div class="swiper-wrapper">
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/war-and-peace.jpg" alt="Блог о книгах">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/crime-punishment.jpg" alt="Блог о чтении">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/master-margarita.jpg" alt="Блог о литературе">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/hobbit.jpg" alt="Блог о саморазвитии">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+            <div class="swiper-slide box">
+                <div class="image">
+                    <img src="image/hundred-years.jpg" alt="Блог о новых книгах">
+                </div>
+                <div class="content">
+                    <h3>название блога</h3>
+                    <p>Книги очень полезны для нашей жизни. Мы должны читать книгу ежедневно, это развивает ум. Все успешные люди мира читают книги каждый день.</p>
+                    <a href="#" class="btn">читать далее</a>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+<!-- blogs section ends -->
+
+<!-- orders section starts -->
+
+<section class="orders auth-only-section" id="orders">
+
+    <h1 class="heading"> <span>мои заказы</span> </h1>
+
+    <div class="orders-container" id="orders-container">
+        <p class="orders-empty">Войдите в аккаунт, чтобы увидеть историю заказов.</p>
+    </div>
+
+</section>
+
+<!-- orders section ends -->
+
+<!-- footer section starts  -->
+
+<section class="footer">
+
+    <div class="box-container">
+
+        <div class="box">
+            <h3>наши локации</h3>
+            <a href="#" data-location="india"> <i class="fas fa-map-marker-alt"></i> Индия </a>
+            <a href="#" data-location="usa"> <i class="fas fa-map-marker-alt"></i> США </a>
+            <a href="#" data-location="russia"> <i class="fas fa-map-marker-alt"></i> Россия </a>
+            <a href="#" data-location="france"> <i class="fas fa-map-marker-alt"></i> Франция </a>
+            <a href="#" data-location="japan"> <i class="fas fa-map-marker-alt"></i> Япония </a>
+        </div>
+
+        <div class="box">
+            <h3>быстрые ссылки</h3>
+            <a href="#home"> <i class="fas fa-arrow-right"></i> главная </a>
+            <a href="#catalog"> <i class="fas fa-arrow-right"></i> каталог </a>
+            <a href="#featured"> <i class="fas fa-arrow-right"></i> рекомендуемые </a>
+            <a href="#arrivals"> <i class="fas fa-arrow-right"></i> новинки </a>
+            <a href="#reviews"> <i class="fas fa-arrow-right"></i> отзывы </a>
+            <a href="#blogs"> <i class="fas fa-arrow-right"></i> блоги </a>
+        </div>
+
+        <div class="box">
+            <h3>дополнительные ссылки</h3>
+            <a href="#"> <i class="fas fa-arrow-right"></i> информация об аккаунте </a>
+            <a href="#orders" id="orders-footer-link" class="auth-only-link"> <i class="fas fa-arrow-right"></i> заказы </a>
+            <a href="#" id="footer-privacy-link"> <i class="fas fa-arrow-right"></i> политика конфиденциальности </a>
+            <a href="#"> <i class="fas fa-arrow-right"></i> способы оплаты </a>
+            <a href="#"> <i class="fas fa-arrow-right"></i> наши услуги </a>
+        </div>
+
+        <div class="box">
+            <h3>контактная информация</h3>
+            <a href="tel:+79502196801"> <i class="fas fa-phone"></i> 8 950 219 68 01 </a>
+            <a href="mailto:miller.maksim26@gmail.com"> <i class="fas fa-envelope"></i> miller.maksim26@gmail.com </a>
+        </div>
+        
+    </div>
+
+</section>
+
+<!-- footer section ends -->
+
+<!-- book detail modal -->
+
+<div class="book-detail-modal" id="book-detail-modal">
+    <div class="book-detail-modal__backdrop" id="book-detail-backdrop"></div>
+    <div class="book-detail-modal__box">
+        <button type="button" class="book-detail-modal__close" id="book-detail-close" aria-label="Закрыть">
+            <i class="fas fa-times"></i>
+        </button>
+        <div class="book-detail-modal__content">
+            <div class="book-detail-modal__image">
+                <img src="" alt="" id="book-detail-image">
+            </div>
+            <div class="book-detail-modal__info">
+                <p class="book-detail-modal__genres" id="book-detail-genres"></p>
+                <h3 id="book-detail-title"></h3>
+                <p class="book-detail-modal__author" id="book-detail-author"></p>
+                <p class="book-detail-stock" id="book-detail-stock"></p>
+                <p class="book-detail-modal__description" id="book-detail-description"></p>
+                <div class="book-detail-modal__price" id="book-detail-price"></div>
+                <div class="book-detail-modal__actions">
+                    <button type="button" class="btn" id="book-detail-cart">в корзину</button>
+                    <button type="button" class="fas fa-heart favorite-btn" id="book-detail-favorite" aria-label="В избранное"></button>
+                </div>
+                <div class="book-detail-reviews" id="book-detail-reviews">
+                    <h4 class="book-detail-reviews__title">отзывы о книге <span id="book-reviews-count"></span></h4>
+                    <div class="book-reviews-list" id="book-reviews-list"></div>
+                    <p class="review-login-hint" id="book-review-login-hint">Войдите в аккаунт, чтобы оставить отзыв о книге</p>
+                    <div class="review-form-wrap" id="book-review-form-wrap">
+                        <form class="review-form" id="book-review-form">
+                            <label class="review-form__label">оценка</label>
+                            <div class="star-rating-input" data-rating-name="book-rating">
+                                <button type="button" class="star-rating-input__star active" data-star="1" aria-label="1 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="2" aria-label="2 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="3" aria-label="3 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="4" aria-label="4 из 5"><i class="fas fa-star"></i></button>
+                                <button type="button" class="star-rating-input__star active" data-star="5" aria-label="5 из 5"><i class="fas fa-star"></i></button>
+                                <input type="hidden" name="book-rating" value="5">
+                            </div>
+                            <label class="review-form__label" for="book-review-text">ваш отзыв</label>
+                            <textarea class="review-form__textarea box" id="book-review-text" rows="3" maxlength="200" data-max-chars="200" data-counter="book-review-counter" placeholder="Поделитесь впечатлениями о книге..." required></textarea>
+                            <span class="char-counter" id="book-review-counter">0/200</span>
+                            <button type="submit" class="btn review-form__submit">отправить отзыв</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- loader  -->
+
+<!-- delivery modal -->
+<div class="checkout-modal" id="delivery-modal">
+    <div class="checkout-modal__backdrop" id="delivery-modal-backdrop"></div>
+    <div class="checkout-modal__box">
+        <button type="button" class="checkout-modal__close" id="delivery-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3>данные доставки</h3>
+        <form id="delivery-form" class="checkout-form">
+            <span>ФИО получателя</span>
+            <input type="text" class="box" id="delivery-name" maxlength="40" required>
+            <span>телефон</span>
+            <input type="tel" class="box" id="delivery-phone" placeholder="89001234567" maxlength="11" required>
+            <span>город</span>
+            <input type="text" class="box" id="delivery-city" maxlength="30" required>
+            <span>адрес</span>
+            <input type="text" class="box" id="delivery-address" maxlength="100" required>
+            <span>индекс</span>
+            <input type="text" class="box" id="delivery-zip" placeholder="630000" maxlength="6" required>
+            <button type="submit" class="btn">далее — оплата</button>
+        </form>
+    </div>
+</div>
+
+<!-- payment modal -->
+<div class="checkout-modal" id="payment-modal">
+    <div class="checkout-modal__backdrop" id="payment-modal-backdrop"></div>
+    <div class="checkout-modal__box">
+        <button type="button" class="checkout-modal__close" id="payment-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3>способ оплаты</h3>
+        <form id="payment-form" class="checkout-form">
+            <label class="payment-option"><input type="radio" name="payment-method" value="card" checked> <i class="fas fa-credit-card"></i> банковская карта</label>
+            <label class="payment-option"><input type="radio" name="payment-method" value="sbp"> <i class="fas fa-mobile-alt"></i> СБП</label>
+            <label class="payment-option"><input type="radio" name="payment-method" value="cash"> <i class="fas fa-money-bill-wave"></i> наличные при получении</label>
+            <button type="submit" class="btn">подтвердить заказ</button>
+        </form>
+    </div>
+</div>
+
+<!-- document modal (privacy / terms) -->
+<div class="doc-modal" id="doc-modal">
+    <div class="doc-modal__backdrop" id="doc-modal-backdrop"></div>
+    <div class="doc-modal__box">
+        <button type="button" class="doc-modal__close" id="doc-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3 id="doc-modal-title"></h3>
+        <div class="doc-modal__body" id="doc-modal-body"></div>
+    </div>
+</div>
+
+<!-- location modal -->
+<div class="location-modal" id="location-modal">
+    <div class="location-modal__backdrop" id="location-modal-backdrop"></div>
+    <div class="location-modal__box">
+        <button type="button" class="location-modal__close" id="location-modal-close" aria-label="Закрыть"><i class="fas fa-times"></i></button>
+        <h3 id="location-modal-title">локация</h3>
+        <iframe id="location-map-frame" class="location-map-frame" title="Карта" loading="lazy"></iframe>
+        <a href="#" target="_blank" rel="noopener" class="btn location-map-link" id="location-map-link">открыть на карте</a>
+    </div>
+</div>
+
+<div class="loader-container">
+    <div class="loader-spinner" aria-label="Загрузка"></div>
+</div>
+
+<script src="vendor/swiper/swiper-bundle.min.js"></script>
+<script src="js/books.js"></script>
+<script src="js/catalog-search.js"></script>
+<script src="js/reviews.js"></script>
+<script src="js/script.js"></script>
+<script src="js/admin.js"></script>
+
+</body>
+</html>
+$siteDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$vbs = Join-Path $siteDir 'start-bookstore-hidden.vbs'
+$startup = [Environment]::GetFolderPath('Startup')
+$lnkPath = Join-Path $startup 'BookStore.lnk'
+
+$wsh = New-Object -ComObject WScript.Shell
+$shortcut = $wsh.CreateShortcut($lnkPath)
+$shortcut.TargetPath = Join-Path $siteDir 'BookStore.bat'
+$shortcut.WorkingDirectory = $siteDir
+$shortcut.Description = 'Bookstore offline localhost:8080'
+$shortcut.Save()
+
+Write-Host "Autostart: $lnkPath"
+
+@echo off
+call "%~dp0BookStore.bat"
+
+const SITE_REVIEWS_KEY = 'bookstore_site_reviews';
+const BOOK_REVIEWS_KEY = 'bookstore_book_reviews';
+
+let siteReviewsSwiper = null;
+
+function loadSiteReviews() {
+  return JSON.parse(localStorage.getItem(SITE_REVIEWS_KEY) || '[]');
+}
+
+function saveSiteReviews(list) {
+  localStorage.setItem(SITE_REVIEWS_KEY, JSON.stringify(list));
+}
+
+function loadAllBookReviews() {
+  return JSON.parse(localStorage.getItem(BOOK_REVIEWS_KEY) || '{}');
+}
+
+function saveAllBookReviews(data) {
+  localStorage.setItem(BOOK_REVIEWS_KEY, JSON.stringify(data));
+}
+
+function getBookReviews(bookId) {
+  const all = loadAllBookReviews();
+  return all[bookId] || [];
+}
+
+function getReviewAuthorName(user) {
+  if (!user) return 'Гость';
+  if (user.username) return user.username;
+  const parts = [user.name, user.surname].filter(Boolean);
+  return parts.join(' ').trim() || user.email;
+}
+
+function getCurrentUserForReviews() {
+  return JSON.parse(localStorage.getItem('bookstore_current_user') || 'null');
+}
+
+function renderStarsHTML(rating) {
+  const r = Math.max(1, Math.min(5, Math.round(Number(rating) || 5)));
+  let html = '';
+  for (let i = 1; i <= 5; i++) {
+    if (i <= r) html += '<i class="fas fa-star"></i>';
+    else if (i - 0.5 <= r) html += '<i class="fas fa-star-half-alt"></i>';
+    else html += '<i class="far fa-star"></i>';
+  }
+  return html;
+}
+
+function formatReviewDate(iso) {
+  try {
+    return new Date(iso).toLocaleString('ru-RU', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+  } catch {
+    return '';
+  }
+}
+
+function getAvatarSrc(index) {
+  const covers = [
+    'war-and-peace.jpg',
+    'crime-punishment.jpg',
+    'master-margarita.jpg',
+    'harry-potter-1.jpg',
+    'hobbit.jpg',
+    'hundred-years.jpg',
+  ];
+  return `image/${covers[index % covers.length]}`;
+}
+
+function addSiteReview(user, rating, text) {
+  const list = loadSiteReviews();
+  const review = {
+    id: Date.now(),
+    email: user.email,
+    authorName: getReviewAuthorName(user),
+    rating: Math.max(1, Math.min(5, rating)),
+    text: text.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  const idx = list.findIndex((r) => r.email === user.email);
+  if (idx >= 0) list[idx] = review;
+  else list.push(review);
+  saveSiteReviews(list);
+  return review;
+}
+
+function addBookReview(bookId, user, rating, text) {
+  const all = loadAllBookReviews();
+  if (!all[bookId]) all[bookId] = [];
+  const review = {
+    id: Date.now(),
+    email: user.email,
+    authorName: getReviewAuthorName(user),
+    rating: Math.max(1, Math.min(5, rating)),
+    text: text.trim(),
+    createdAt: new Date().toISOString(),
+  };
+  const idx = all[bookId].findIndex((r) => r.email === user.email);
+  if (idx >= 0) all[bookId][idx] = review;
+  else all[bookId].push(review);
+  saveAllBookReviews(all);
+  return review;
+}
+
+function setupStarRatingInput(container, defaultRating = 5) {
+  if (!container || container.dataset.starReady) return defaultRating;
+  let value = defaultRating;
+  const stars = container.querySelectorAll('[data-star]');
+  const hidden = container.querySelector('input[type="hidden"]');
+
+  function paint() {
+    stars.forEach((btn) => {
+      const n = parseInt(btn.dataset.star, 10);
+      btn.classList.toggle('active', n <= value);
+    });
+    if (hidden) hidden.value = value;
+  }
+
+  stars.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      value = parseInt(btn.dataset.star, 10);
+      paint();
+    });
+  });
+
+  paint();
+  container.dataset.starReady = '1';
+  return () => value;
+}
+
+function getStarValueFromContainer(container) {
+  const hidden = container?.querySelector('input[type="hidden"]');
+  return parseInt(hidden?.value || '5', 10) || 5;
+}
+
+function starRatingInputHTML(inputName, defaultVal = 5) {
+  const stars = [1, 2, 3, 4, 5]
+    .map(
+      (n) =>
+        `<button type="button" class="star-rating-input__star${n <= defaultVal ? ' active' : ''}" data-star="${n}" aria-label="${n} из 5"><i class="fas fa-star"></i></button>`
+    )
+    .join('');
+  return `<div class="star-rating-input" data-rating-name="${inputName}">
+    ${stars}
+    <input type="hidden" name="${inputName}" value="${defaultVal}">
+  </div>`;
+}
+
+function renderSiteReviewsSlider() {
+  const wrapper = document.getElementById('site-reviews-wrapper');
+  const emptyEl = document.getElementById('site-reviews-empty');
+  if (!wrapper) return;
+
+  const reviews = loadSiteReviews().slice().reverse();
+
+  if (emptyEl) {
+    emptyEl.style.display = reviews.length ? 'none' : 'block';
+  }
+
+  if (!reviews.length) {
+    wrapper.innerHTML = '';
+  } else {
+    wrapper.innerHTML = reviews
+      .map(
+        (r, i) => `<div class="swiper-slide box">
+        <img src="${getAvatarSrc(i)}" alt="">
+        <h3>${escapeHtml(r.authorName)}</h3>
+        <p>${escapeHtml(r.text)}</p>
+        <div class="stars">${renderStarsHTML(r.rating)}</div>
+        <small class="review-date">${formatReviewDate(r.createdAt)}</small>
+      </div>`
+      )
+      .join('');
+  }
+
+  if (siteReviewsSwiper) {
+    siteReviewsSwiper.destroy(true, true);
+    siteReviewsSwiper = null;
+  }
+
+  if (reviews.length && typeof Swiper !== 'undefined') {
+    siteReviewsSwiper = new Swiper('.reviews-slider', {
+      spaceBetween: 10,
+      grabCursor: true,
+      loop: reviews.length > 1,
+      centeredSlides: true,
+      autoplay: {
+        delay: 9500,
+        disableOnInteraction: false,
+      },
+      breakpoints: {
+        0: { slidesPerView: 1 },
+        768: { slidesPerView: 2 },
+        1024: { slidesPerView: 3 },
+      },
+    });
+  }
+}
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderBookReviews(bookId) {
+  const listEl = document.getElementById('book-reviews-list');
+  const countEl = document.getElementById('book-reviews-count');
+  const formWrap = document.getElementById('book-review-form-wrap');
+  const loginHint = document.getElementById('book-review-login-hint');
+  const form = document.getElementById('book-review-form');
+  if (!listEl) return;
+
+  const reviews = getBookReviews(bookId).slice().reverse();
+  const user = getCurrentUserForReviews();
+
+  if (countEl) {
+    countEl.textContent = reviews.length ? `(${reviews.length})` : '';
+  }
+
+  if (!reviews.length) {
+    listEl.innerHTML = '<p class="reviews-list-empty">Пока нет отзывов. Будьте первым!</p>';
+  } else {
+    listEl.innerHTML = reviews
+      .map(
+        (r) => `<article class="review-card">
+        <div class="review-card__head">
+          <strong>${escapeHtml(r.authorName)}</strong>
+          <div class="stars">${renderStarsHTML(r.rating)}</div>
+        </div>
+        <p>${escapeHtml(r.text)}</p>
+        <small>${formatReviewDate(r.createdAt)}</small>
+      </article>`
+      )
+      .join('');
+  }
+
+  if (formWrap && loginHint && form) {
+    if (user) {
+      formWrap.style.display = 'block';
+      loginHint.style.display = 'none';
+      const existing = getBookReviews(bookId).find((r) => r.email === user.email);
+      const textEl = document.getElementById('book-review-text');
+      if (textEl) textEl.value = existing?.text || '';
+      const starBox = form.querySelector('.star-rating-input');
+      if (starBox) {
+        delete starBox.dataset.starReady;
+        const def = existing?.rating || 5;
+        starBox.querySelector('input[type="hidden"]').value = def;
+        setupStarRatingInput(starBox, def);
+      }
+    } else {
+      formWrap.style.display = 'none';
+      loginHint.style.display = 'block';
+    }
+  }
+}
+
+function updateSiteReviewForm() {
+  const form = document.getElementById('site-review-form');
+  const block = document.getElementById('user-site-review-block');
+  const loginHint = document.getElementById('site-review-login-hint');
+  const user = getCurrentUserForReviews();
+
+  if (!block) return;
+
+  if (user) {
+    block.style.display = 'block';
+    if (loginHint) loginHint.style.display = 'none';
+    const existing = loadSiteReviews().find((r) => r.email === user.email);
+    const textEl = document.getElementById('site-review-text');
+    if (textEl) textEl.value = existing?.text || '';
+    const starBox = form?.querySelector('.star-rating-input');
+    if (starBox) {
+      delete starBox.dataset.starReady;
+      const def = existing?.rating || 5;
+      starBox.querySelector('input[type="hidden"]').value = def;
+      setupStarRatingInput(starBox, def);
+    }
+  } else {
+    block.style.display = 'none';
+    if (loginHint) loginHint.style.display = 'block';
+  }
+}
+
+function initReviews() {
+  const siteForm = document.getElementById('site-review-form');
+  const bookForm = document.getElementById('book-review-form');
+
+  if (siteForm) {
+    const starBox = siteForm.querySelector('.star-rating-input');
+    if (starBox) setupStarRatingInput(starBox, 5);
+
+    siteForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = getCurrentUserForReviews();
+      if (!user) {
+        if (typeof showToast === 'function') showToast('Войдите в аккаунт');
+        return;
+      }
+      const text = document.getElementById('site-review-text')?.value?.trim();
+      const rating = getStarValueFromContainer(starBox);
+      if (!text || text.length < 5) {
+        if (typeof showToast === 'function') showToast('Напишите отзыв (минимум 5 символов)');
+        return;
+      }
+      addSiteReview(user, rating, text);
+      renderSiteReviewsSlider();
+      updateSiteReviewForm();
+      if (typeof showToast === 'function') showToast('Спасибо за отзыв о сайте!');
+    });
+  }
+
+  if (bookForm) {
+    const starBox = bookForm.querySelector('.star-rating-input');
+    if (starBox) setupStarRatingInput(starBox, 5);
+
+    bookForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const user = getCurrentUserForReviews();
+      const bookId = bookForm.dataset.bookId;
+      if (!user || !bookId) {
+        if (typeof showToast === 'function') showToast('Войдите в аккаунт');
+        return;
+      }
+      const text = document.getElementById('book-review-text')?.value?.trim();
+      const rating = getStarValueFromContainer(starBox);
+      if (!text || text.length < 5) {
+        if (typeof showToast === 'function') showToast('Напишите отзыв (минимум 5 символов)');
+        return;
+      }
+      addBookReview(bookId, user, rating, text);
+      renderBookReviews(bookId);
+      if (typeof showToast === 'function') showToast('Отзыв о книге сохранён');
+    });
+  }
+
+  document.getElementById('user-menu-reviews')?.addEventListener('click', () => {
+    document.getElementById('user-panel')?.classList.remove('active');
+    document.body.style.overflow = '';
+    document.getElementById('reviews')?.scrollIntoView({ behavior: 'smooth' });
+  });
+
+  renderSiteReviewsSlider();
+  updateSiteReviewForm();
+}
+
+function onAuthChangedForReviews() {
+  updateSiteReviewForm();
+  const modal = document.getElementById('book-detail-modal');
+  if (modal?.classList.contains('active') && typeof currentDetailBookId !== 'undefined' && currentDetailBookId) {
+    renderBookReviews(currentDetailBookId);
+  }
+}
