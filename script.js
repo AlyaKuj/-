@@ -4,7 +4,7 @@ const USERS_KEY = 'bookstore_users';
 const CURRENT_USER_KEY = 'bookstore_current_user';
 const ORDERS_KEY = 'bookstore_orders';
 
-searchForm = document.querySelector('.search-form');
+const searchForm = document.querySelector('.search-form');
 let loginForm = document.querySelector('.login-form-container');
 const cartPanel = document.getElementById('cart-panel');
 const wishlistPanel = document.getElementById('wishlist-panel');

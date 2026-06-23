@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = __dirname;
-const port = 8080;
+const port = process.env.PORT || 8080;
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -45,7 +45,7 @@ const server = http.createServer((req, res) => {
 });
 
 function startServer() {
-  server.listen(port, '127.0.0.1', () => {
+  server.listen(port, '0.0.0.0', () => {
     try {
       fs.writeFileSync(PID_FILE, String(process.pid));
     } catch (_) {}
@@ -63,3 +63,4 @@ server.on('error', (err) => {
 });
 
 startServer();
+

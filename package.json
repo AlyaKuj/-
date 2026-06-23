@@ -1,0 +1,13 @@
+{
+  "name": "bookstore",
+  "version": "1.0.0",
+  "description": "Online bookstore",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "keywords": ["bookstore", "books"],
+  "author": "",
+  "license": "ISC"
+}
+
